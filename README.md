@@ -4,7 +4,7 @@
 
 ## Play
 
-Allow the camera, step back until the preview shows your face, shoulders and both hands, then hold still to calibrate. Leave room to move. Raise both fists near your cheeks for a moment or click **I'm ready**. The round starts when both players are ready.
+Allow the camera, step back until the preview shows your face, shoulders and both hands, then hold still to calibrate. Leave room to move. Use the warm-up mirror to check your movements and try a few punches. Hold both fists near your cheeks until the gloves glow cyan and the ready bar fills, or click **I'm ready**. The round starts when both players are ready.
 
 | Move | Camera | Keyboard |
 | --- | --- | --- |
@@ -14,7 +14,11 @@ Allow the camera, step back until the preview shows your face, shoulders and bot
 | Duck | Lower your head | S or down arrow |
 | Guard | Keep both fists by your cheeks | Space |
 
-Press C or click the crosshair on your preview to recenter. The yellow bar shows stamina. Drop your guard to recover more quickly. An opponent can aim at a held lean, so time each dodge. A knockout ends the match immediately. Otherwise, whoever has more health after 60 seconds wins. Both players can request a rematch in the same ring.
+- **Power** comes from the speed of your punch, adjusted for camera distance. Watch the percentage after you strike. Gold gloves signal a power shot. Keyboard strikes use medium power.
+- **Guard** absorbs hits while your gloves glow cyan. Each block uses some of the yellow stamina bar. Lower your hands to recover faster. You’re exposed while punching.
+- **Counter** by punching within 1.4 seconds of a successful dodge for four bonus damage if the punch lands. Your opponent can aim at a held lean, so time each dodge.
+
+Press C or click the crosshair on your preview to recenter. A knockout ends the match immediately. Otherwise, whoever has more health after 60 seconds wins. Both players can request a rematch in the same ring.
 
 ## Run
 
@@ -22,7 +26,7 @@ Use Node 24. Run `npm ci`, `npm test`, and `npm start`. Open [localhost](http://
 
 One Node process serves the client and the /play WebSocket. The server resolves strikes, health and timers. Rooms are temporary and restart with the process. Treat an invite as a private link. A link can be reused once the ring empties. A disconnect ends the current round.
 
-Webcam frames stay in the browser. MediaPipe runs in a worker when supported. Only the derived head offsets, glove positions, guard and gameplay events travel to the game server. Audio effects are synthesized locally. No microphone is requested.
+Webcam frames stay in the browser. MediaPipe tracks the head, shoulders, elbows and hands in a worker when supported. Reach is estimated from a single view, so keep both hands visible. The game sends a 46-byte pose per sample along with separate gameplay events. Your browser draws the latest local pose immediately and smooths movement between updates. It reduces rendering resolution and camera workload on slower devices. Audio effects are synthesized locally. No microphone is requested.
 
 ## Deploy
 
@@ -32,4 +36,4 @@ The included Fly configuration targets the existing single-machine Sunline app. 
 
 - [MediaPipe runtime and model](web/tracking/mediapipe/NOTICE.txt) with [license](web/tracking/mediapipe/LICENSE.txt)
 - Jersey 10, Press Start 2P and Space Grotesk under the [SIL Open Font License](web/assets/fonts)
-- [Original background artwork](ART.md) and hand-coded boxing sprites
+- [Original background artwork](ART.md) and cached vector artwork for the boxers

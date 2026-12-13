@@ -101,11 +101,30 @@ export class Sound {
         layer('noise', 3400, 480, .46, .24, 0, .05)
         layer('noise', 720, 180, .52, .215, .025, .04)
         break
-      case 'block':
-        layer('triangle', 290, 166, .52, .13)
-        layer('noise', 1170, 420, .8, .11)
-        layer('sine', 562, 412, .19, .105, .02)
+      case 'counter':
+        // A quick rising fifth above the dodge whoosh.
+        layer('triangle', 550, 740, .23, .092, 0, .006)
+        layer('sine', 1080, 1109, .24, .19, .052, .004)
+        layer('sine', 2218, 2218, .064, .109, .055)
         break
+      case 'block':
+        // Glove clap, padded stop, then a softer rebound.
+        layer('noise', 2400, 620, .58, .078)
+        layer('triangle', 324, 210, .41, .108, .003)
+        layer('noise', 980, 360, .49, .125, .026)
+        layer('sine', 462, 518, .2, .128, .033)
+        break
+      case 'power': {
+        // A sharp snap followed by two staggered, descending impacts.
+        const pitch = .96 + Math.random() * .08
+        layer('noise', 5100, 1280, .75, .068, 0, .001)
+        layer('triangle', 510 * pitch, 139 * pitch, .48, .12)
+        layer('sine', 236 * pitch, 66 * pitch, .68, .27, .006)
+        layer('noise', 1860, 335, .76, .19, .052)
+        layer('triangle', 242 * pitch, 86 * pitch, .46, .21, .062)
+        layer('sine', 1240, 612, .12, .174, .066)
+        break
+      }
       case 'hit':
       case 'heavy':
       case 'hurt': {

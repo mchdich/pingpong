@@ -1,3 +1,4 @@
+import { packPose, unpackPose } from '../web/pose.js'
 import { once } from 'node:events'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,7 +20,7 @@ async function setup(t, options) {
     const socket = new WebSocket('ws://' + host + '/play', { origin: base })
     clients.push(socket)
     const messages = []
-    socket.on('message', bytes => messages.push(JSON.parse(bytes.toString())))
+    socket.on('message', (bytes, binary) => messages.push(binary ? { type: 'rig', value: unpackPose(bytes) } : JSON.parse(bytes.toString())))
     await once(socket, 'open')
     return {
       socket,
@@ -103,7 +104,7 @@ test('two real sockets agree on strikes, HP, final score and rematch', async t =
   assert.equal(frame.players[1].thrown, 0)
   b.send('punch', { hand: 'r', by: 0, delay: 0, damage: 999 })
   assert.deepEqual(await a.next('punch'), {
-    type: 'punch', by: 1, hand: 'r', delay: 490, aimX: 0, aimY: 0,
+    type: 'punch', by: 1, hand: 'r', delay: 490, aimX: 0, aimY: 0, power: .5, counter: false,
   })
   const impact = await a.next('impact')
   assert.deepEqual(impact, await b.next('impact'))
@@ -151,4 +152,31 @@ test('HTTP serves only site files, revalidates assets and supports the camera ru
   assert.equal((await fetch(base + '/..%2fserver/game.js')).status, 404)
   assert.equal((await fetch(base + '/.git/config')).status, 404)
   assert.equal((await fetch(base + '/', { method: 'POST' })).status, 405)
+})
+
+test('measured joints immediately reach only the rival, with server-bounded power and tracking expiry', async t => {
+  const { a, b } = await setup(t, { countdown: 0 })
+  a.send('ready', {ready: true})
+  b.send('ready', {ready: true})
+  await a.next('start')
+  const pose = {
+    x: -.2, y: .1, guard: 0, lx: .2, ly: .4, rx: .7, ry: .42,
+    rig: [-.088, .11, .081, -.04, .51, -.12, .12, -.31, .78, -.24, .62, .46, .13, 0, .69, .87]
+  }
+  const packet = packPose(pose)
+  assert.equal(packet.byteLength, 46)
+  const invalid = new Uint8Array(packet.slice(0))
+  invalid.fill(127)
+  assert.equal(unpackPose(invalid), null)
+  assert.equal(unpackPose(invalid.subarray(1)), null)
+  a.socket.send(invalid)
+  a.socket.send(packet)
+  const received = await b.next('rig')
+  assert.deepEqual(received.value, pose)
+  a.send('punch', {hand:'r', power:1})
+  const strike = await b.next('punch')
+  assert.equal(strike.power, 1)
+  assert.equal(strike.delay, 350)
+  assert.equal((await b.next('impact')).damage, 20)
+  await b.next('state', msg => !msg.players[0].camera)
 })

@@ -78,7 +78,7 @@ video,#landmarks{position:absolute;inset:0;width:100%;height:100%;transform:scal
 
 /* Match */
 #arena{background:#100c29 url('assets/ring.webp') center/cover;isolation:isolate}
-#ring{position:absolute;width:100%;height:100%;image-rendering:pixelated}
+#ring{position:absolute;width:100%;height:100%}
 #hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:center;align-items:flex-start;gap:1vw;padding:2.8dvh 3vw 5dvh;background:linear-gradient(#080618db,transparent);pointer-events:none}
 .side{width:40%;--bar:#ff3d4b;--shine:#ff9590;--edge:#ce1233}
 .rival{--bar:#377aff;--shine:#88daff;--edge:#2e44c6;transform:scaleX(-1)}
@@ -95,14 +95,30 @@ video,#landmarks{position:absolute;inset:0;width:100%;height:100%;transform:scal
 .energy.low>div{background:#ff8135}
 #timer{min-width:2.4em;text-align:center;padding:.1em .24em .15em;clip-path:var(--cut);color:var(--light);font:clamp(36px,min(7.5dvh,6.3vw),92px)/1 Jersey;background:var(--ink);box-shadow:inset 0 -5px #403666}
 #timer.urgent{color:#ff5364}
-#announce,#reaction,#streak,#verdict{
+#announce,#reaction,#incoming,#streak,#verdict{
   position:absolute;font:clamp(70px,19dvh,240px)/.9 Jersey;color:var(--gold);left:50%;top:43%;
   transform:translate(-50%,-50%) skewX(-8deg);white-space:nowrap;pointer-events:none;text-transform:uppercase;
   -webkit-text-stroke: .078em var(--ink);paint-order:stroke fill;text-shadow:0 .06em 0 #b6283a,0 .1em 0 var(--ink)}
-#reaction,#streak{font-size:clamp(30px,6.4dvh,82px);top:36%;left:76%;color:#fff6c6}
-#streak{top:26%;left:20%;color:#ffe346}
-.pop{animation:pop .4s cubic-bezier(.17,.89,.32,1.5)}
-@keyframes pop{from{scale:.74;opacity:.5}to{scale:1;opacity:1}}
+#reaction,#incoming,#streak{font-size:clamp(24px,min(5.8dvh,4.6vw),82px);top:28%;left:79%;color:#fff6c6}
+#incoming{left:21%}
+#streak{top:35%;left:79%;color:#ffe346}
+.staminaLabel{display:block;margin-top:.22em;font:clamp(13px,2.2dvh,26px)/1 Jersey;letter-spacing:.08em;text-transform:uppercase;color:#ffe791;text-shadow:1px 2px var(--ink),-1px 0 var(--ink)}
+.rival .staminaLabel{transform:scaleX(-1);text-align:right}
+#power,#counter{position:absolute;background:#0c0a29ed;clip-path:var(--cut);text-transform:uppercase;padding:.3em .55em;font:clamp(18px,3.3dvh,40px)/1 Jersey;letter-spacing:.03em;white-space:nowrap}
+#counter{left:50%;transform:translateX(-50%);bottom:4dvh;color:#ffdf51;padding-bottom:.45em}
+#counter:after{content:'';position:absolute;left:6%;bottom:10%;background:var(--gold);width:88%;height:8%;transform-origin:left;transform:scaleX(var(--time,1))}
+#power{left:50%;transform:translateX(-50%);bottom:12dvh;text-align:center;color:var(--light)}
+#power.heavy{color:var(--gold)}
+.gauge{position:relative;width:5.4em;height:.23em;margin:.12em auto .06em;background:#453758}
+.gauge i{display:block;height:100%;background:currentColor;transform-origin:left}
+.gauge:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--ink) calc(10% - 2px) 10%)}
+#move.guard{color:#7ffaff}
+#move.low{color:#ff996d}
+.stats span:nth-last-child(-n+3){color:var(--gold);border-top:2px solid #403967;padding-top:.5em}
+.lite #results{backdrop-filter:none;background:#09091bcf}
+.lite .damage,.lite #ready:after{transition:none}
+.lite .brand,.lite h1{filter:none}
+.lite .brand{text-shadow:2px 2px #110b28}
 #move,#tips{position:absolute;left:50%;transform:translateX(-50%);bottom:4dvh;font-size:clamp(13px,1.9dvh,20px);max-width:60vw}
 #move{color:#ffea83;text-transform:uppercase;font:clamp(22px,3.4dvh,40px)/1 Jersey;letter-spacing:.04em;padding:.25em .65em}
 #move:empty,#tips:empty{display:none}
@@ -150,7 +166,11 @@ body.ended #leave{display:none}
   #notice{bottom:2dvh}
   #preview{left:50%;transform:translateX(-50%);width:min(38vw,22dvh);top:28%;bottom:auto}
   body.playing #preview{transform:none;top:auto;width:28vw}
-  #reaction{left:79%;top:27%;font-size:7vw}
+  #reaction,#incoming{top:20%;font-size:6.3vw}
+  #streak{top:26%}
+  #counter{bottom:20dvh;font-size:5.8vw}
+  #power{bottom:11dvh;font-size:5.4vw}
+  .staminaLabel{font-size:3.4vw}
   #streak{font-size:7vw}
   #hud{gap:2vw}
   #tips{bottom:16dvh;max-width:94vw;width:max-content}
@@ -174,3 +194,35 @@ body.ended #leave{display:none}
   .stats span:nth-child(3n + 2){font-size:3dvh}
 }
 @media(prefers-reduced-motion:reduce){#embers{display:none}*{animation:none!important;transition:none!important}}
+
+/* Live warm-up mirror, using the very same canvas as the bout. */
+#practice{display:none}
+.mirror #arena>:not(#ring),.mirror .sky,.mirror #embers,.mirror h1,.mirror .strap{display:none}
+.mirror #lobby{z-index:1;background:linear-gradient(90deg,#0d092836 0%,transparent 25% 66%,#0e0b325c),linear-gradient(#0e0b3256,transparent 20% 88%,#0e0b3266)}
+.mirror #actions{width:clamp(250px,24vw,455px);right:var(--margin);top:54%}
+.mirror .action{font-size:clamp(22px,min(2.3vw,4.55dvh),46px);height:clamp(50px,7.7dvh,88px)}
+.mirror #practice{display:block;position:absolute;left:50%;top:4dvh;transform:translateX(-50%);background:var(--ink);clip-path:var(--cut);padding:.12em .6em .18em;font:clamp(24px,4.9dvh,50px)/1 Jersey;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);white-space:nowrap}
+.mirror #preview{bottom:8dvh;width:min(20vw,38dvh,375px)}
+.mirror #notice{left:var(--margin);right:auto;width:min(20vw,38dvh,375px);bottom:3dvh}
+@media(max-aspect-ratio:5/4){
+  .mirror #actions{right:2vw;width:30vw}
+  .mirror .action{font-size:2.8vw;height:6.5dvh}
+}
+@media(max-aspect-ratio:1/1){
+  .mirror #arena{height:58dvh;bottom:auto}
+  .mirror #lobby{background:linear-gradient(transparent 46%,var(--ink) 58%)}
+  .mirror #actions,.mirror #lobby:has(#guide:not([hidden])) #actions{right:auto;width:min(84vw,44dvh,440px);top:76dvh}
+  .mirror #preview{left:3vw;top:auto;bottom:44dvh;transform:none;width:min(24vw,18dvh)}
+  .mirror .previewBar{font-size:clamp(13px,3.5vw,20px)}
+  .mirror #notice{width:auto;left:0;right:0;bottom:2dvh}
+  .mirror .action{font-size:clamp(22px,3.5dvh,38px);height:6.3dvh}
+  .mirror .brand{font-size:5.6vw}
+  .mirror #practice{font-size:5.8vw;top:4dvh}
+}
+@media(max-height:570px) and (orientation:landscape) {
+  .mirror #actions{width:29vw;top:57%}
+  .mirror .action{height:10dvh;font-size:min(3.1vw,5.5dvh)}
+  .mirror #guide{padding:.4em;font-size:min(1.55vw,3dvh)}
+  .mirror #notice{font-size:1.4vw;bottom:2dvh;width:25vw}
+  .mirror #preview{bottom:9dvh}
+}

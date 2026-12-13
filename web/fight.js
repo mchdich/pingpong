@@ -1,5 +1,6 @@
 import { Ring } from './game/ring.js'
 
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const $ = id => document.getElementById(id)
 const background = new Image()
 background.src = '/assets/ring.webp'
@@ -7,9 +8,11 @@ background.src = '/assets/ring.webp'
 function flash(node, text) {
   node.textContent = text
   node.hidden = false
-  node.classList.remove('pop')
-  void node.offsetWidth
-  node.classList.add('pop')
+  // Replaying a compositor animation avoids a forced layout on each hit.
+  if (!document.body.classList.contains('lite') && !reduceMotion.matches) {
+    node.animate([{ scale: '.8', opacity: .55 }, { scale: '1.08', offset: .48 }, { scale: '1', opacity: 1 }],
+      { duration: 225, easing: 'ease-out' })
+  }
 }
 
 const bars = Array.from(document.querySelectorAll('.side'), side => ({
@@ -26,12 +29,18 @@ function meter(index, player) {
     value.textContent = points
     damage.style.transform = hp.style.transform = 'scaleX(' + player.hp / 100 + ')'
   }
-  stamina.style.transform = 'scaleX(' + player.stamina / 100 + ')'
-  stamina.parentNode.classList.toggle('low', player.stamina < 20)
+  if (bars[index].lastEnergy !== player.stamina) {
+    bars[index].lastEnergy = player.stamina
+    stamina.style.transform = 'scaleX(' + player.stamina / 100 + ')'
+    stamina.parentNode.classList.toggle('low', player.stamina < 20)
+  }
 }
 
 export class Fight {
-  constructor(sound) {
+  constructor(sound, budget, setLite) {
+    this.wins = [0, 0]
+    this.budget = budget
+    this.setLite = setLite
     this.sound = sound
     this.ring = new Ring($('ring'), background)
     this.frame = this.frame.bind(this)
@@ -43,10 +52,26 @@ export class Fight {
     clearTimeout(this.announceTimer)
     clearTimeout(this.comboTimer)
     clearTimeout(this.reactionTimer)
+    clearTimeout(this.incomingTimer)
+    clearTimeout(this.powerTimer)
     this.phase = null
+    this.mirroring = false
+    this.remoteRig = null
     this.players = null
     $('arena').hidden = true
-    document.body.classList.remove('playing', 'ended')
+    document.body.classList.remove('playing', 'ended', 'mirror')
+  }
+
+  mirror(enabled) {
+    if (this.phase || !!this.mirroring === enabled) return
+    this.stop()
+    if (!enabled) return
+    this.mirroring = true
+    this.budget.reset()
+    this.ring.reset()
+    document.body.classList.add('mirror')
+    $('arena').hidden = false
+    this.raf = requestAnimationFrame(this.frame)
   }
 
   start({ you, duration }, tips) {
@@ -56,9 +81,11 @@ export class Fight {
     this.combo = 0
     this.lastSecond = -1
     this.duration = duration
+    this.budget.reset()
     this.ring.reset()
     document.body.classList.add('playing')
     $('arena').hidden = $('announce').hidden = false
+    $('power').hidden = $('counter').hidden = $('incoming').hidden = true
     $('results').hidden = $('streak').hidden = $('reaction').hidden = true
     $('tips').textContent = tips
     $('move').textContent = $('announce').textContent = ''
@@ -73,19 +100,33 @@ export class Fight {
     this.applyPose()
   }
 
+  receivePose(rig) {
+    if (!this.phase || this.phase === 'over') return
+    this.remoteRig = rig
+    this.applyPose()
+  }
+
   applyPose() {
     if (!this.players) return
     const me = this.players[this.you]
-    this.ring.state({ ...me, ...this.localPose, guard: me.guard }, this.players[1 - this.you])
+    const other = this.players[1 - this.you]
+    // Locally render the latest sensor sample without a network round trip.
+    // Shared health, stamina and active blocks still come from the referee.
+    this.ring.state({ ...me, ...this.localPose, guard: me.guard }, { ...other, rig: this.remoteRig })
   }
 
   frame(now) {
-    this.ring.draw(now)
+    const density = this.budget.density
+    this.budget.sample(now)
+    if (density !== this.budget.density) this.setLite(this.budget.lite)
+    if (this.mirroring) this.ring.drawMirror(now, this.localPose?.rig, this.localPose?.guard >= .62)
+    else this.ring.draw(now)
     this.raf = requestAnimationFrame(this.frame)
   }
 
   state({ players, phase, ms }) {
     this.players = players
+    if (!players[1 - this.you].camera) this.remoteRig = null
     this.applyPose()
     const me = players[this.you]
     meter(0, me)
@@ -110,31 +151,60 @@ export class Fight {
     this.lastSecond = secs
     let action = ''
     if (phase === 'fight') {
-      if (me.stamina < 13) action = 'Recover'
+      if (me.stamina < 12 && this.localPose?.guard >= .62) action = 'Lower hands to recover'
+      else if (me.stamina < 20) action = 'Low stamina'
+      else if (me.guard >= .62) action = 'Guard up'
       else if (me.y >= .52) action = 'Duck'
       else if (Math.abs(me.x) >= .56) action = 'Slip'
-      else if (me.guard >= .62) action = 'Guard'
     }
-    if ($('move').textContent !== action) $('move').textContent = action
+    const counter = phase === 'fight' && me.counterMs > 0 && me.stamina >= 13
+    const cue = $('counter')
+    if (counter === cue.hidden) cue.hidden = !counter
+    if (counter) cue.style.setProperty('--time', me.counterMs / 1400)
+    if (counter) action = ''
+    const move = $('move')
+    if (move.textContent !== action) {
+      move.textContent = action
+      move.className = action === 'Guard up' ? 'guard' : me.stamina < 20 ? 'low' : ''
+    }
   }
 
-  punch({ by, hand, delay, aimX, aimY }) {
-    this.ring.punch(by === this.you, hand, delay, aimX, aimY)
+  punch({ by, hand, delay, aimX, aimY, power = .5, counter }) {
+    const mine = by === this.you
+    this.ring.punch(mine, hand, delay, aimX, aimY, power)
     this.sound.play('swing')
+    if (!mine) return
+    const card = $('power')
+    card.classList.toggle('heavy', power >= .75 || counter)
+    const type = hand === 'l' ? 'Jab' : 'Cross'
+    $('strike').textContent = (counter ? 'Counter' : type) + ' · ' + Math.round(power * 100) + '%'
+    card.querySelector('i').style.transform = 'scaleX(' + power + ')'
+    card.hidden = false
+    clearTimeout(this.powerTimer)
+    this.powerTimer = setTimeout(() => { card.hidden = true }, 950)
   }
 
-  impact({ by, hand, result, damage }) {
+  impact({ by, hand, result, damage, power = .5, counter }) {
     const mine = by === this.you
     this.ring.impact(mine, hand, result, damage)
+    const heavy = power >= .75
     let sound = result
-    if (result === 'hit') sound = mine ? (hand === 'r' ? 'heavy' : 'hit') : 'hurt'
+    if (result === 'hit') {
+      sound = !mine ? 'hurt' : heavy || counter ? 'power' : hand === 'r' ? 'heavy' : 'hit'
+    }
     this.sound.play(sound)
-    const hit = $('reaction')
-    hit.style.color = result !== 'hit' ? '#7dfdff' : (mine ? '#fff9ac' : '#ff735b')
-    const words = { hit: '-' + damage, block: 'Block!', dodge: mine ? 'Miss' : 'Dodge!' }
+    if (!mine && result === 'dodge') this.sound.play('counter')
+
+    // Local damage belongs under your red bar. Both messages can land on
+    // the same frame without one player overwriting the other's feedback.
+    const hit = $(mine ? 'reaction' : 'incoming')
+    hit.style.color = result !== 'hit' ? '#7dfdff' : mine ? (heavy ? '#ffda48' : '#fff9ac') : '#ff735b'
+    const prefix = counter ? 'Counter! ' : heavy ? 'Power! ' : ''
+    const words = { hit: prefix + '-' + damage, block: mine ? 'Blocked' : 'Block!', dodge: mine ? 'Miss' : 'Dodge!' }
     flash(hit, words[result])
-    clearTimeout(this.reactionTimer)
-    this.reactionTimer = setTimeout(() => { hit.hidden = true }, 520)
+    const timer = mine ? 'reactionTimer' : 'incomingTimer'
+    clearTimeout(this[timer])
+    this[timer] = setTimeout(() => { hit.hidden = true }, 580)
     if (mine && result === 'hit') {
       clearTimeout(this.comboTimer)
       if (++this.combo >= 2) {
@@ -154,6 +224,7 @@ export class Fight {
     this.phase = 'over'
     clearTimeout(this.announceTimer)
     this.resetCombo()
+    $('power').hidden = $('counter').hidden = true
     $('tips').textContent = ''
     const draw = winner === null
     const won = winner === this.you
@@ -165,8 +236,10 @@ export class Fight {
     $('verdict').textContent = draw ? 'Draw' : won ? 'You win!' : 'You lose'
     $('reason').textContent = cause[reason]
     const me = players[this.you], other = players[1 - this.you]
+    if (!draw && reason !== 'left') this.wins[won ? 0 : 1]++
     const fields = ['YOU', '', 'RIVAL', me.hp, 'Health', other.hp, me.hits, 'Hits', other.hits,
-      me.blocks, 'Blocks', other.blocks, me.dodges, 'Dodges', other.dodges]
+      me.blocks, 'Blocks', other.blocks, me.dodges, 'Dodges', other.dodges,
+      me.counters, 'Counters', other.counters, this.wins[0], 'Wins', this.wins[1]]
     $('stats').replaceChildren(...fields.map(value => {
       const cell = document.createElement('span')
       cell.textContent = value

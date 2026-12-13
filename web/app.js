@@ -1,17 +1,25 @@
 import { Controls } from './controls.js'
 import { Fight } from './fight.js'
 import { Sound } from './sound.js'
+import { packPose, unpackPose } from './pose.js'
+import { FrameBudget } from './pacing.js'
 
 const $ = id => document.getElementById(id)
 const sound = new Sound()
-const fight = new Fight(sound)
+const budget = new FrameBudget(navigator)
+const fight = new Fight(sound, budget, setLite)
 const match = () => fight.phase === 'fight' || fight.phase === 'countdown'
 let code = new URL(location.href).searchParams.get('ring')
 let room, socket, retry, lastPong, disconnects = 0, lastPose = -Infinity
 let copiedUntil = 0, toastTimer, blocked = '', leaving = false, rivalLeft = false
-let lastDodge = 0, lastGuard = false
-let queued, queuedTimer, canStrike = 0, guardSince = 0, guardLatched = false
+let practiceTimer, queued, queuedTimer, canStrike = 0, guardSince = 0, guardLatched = false
 const controls = new Controls(onMove, punch, statusChange)
+function setLite(value) {
+  document.body.classList.toggle('lite', value)
+  controls.camera.lite = value
+  fight.ring.setLite(value, budget.density)
+}
+setLite(budget.lite)
 
 function notify(message) {
   $('toast').textContent = message
@@ -31,7 +39,7 @@ function statusChange() {
     return
   }
   if (match()) {
-    if (controls.status !== 'ready') send({ type: 'pose', ...controls.pose })
+    if (controls.status !== 'ready') send({ type: 'pose', x: 0, y: 0, guard: 0, lx: .25, ly: .45, rx: .75, ry: .45 })
     $('tips').textContent = controls.status !== 'ready' ? controls.message
       : fight.phase === 'fight' ? '' : controls.instructions
   } else if (!fight.phase) {
@@ -46,6 +54,7 @@ function updateLobby() {
   const waiting = room?.ready[room.you]
   const selected = controls.status === 'ready'
   const activeCamera = controls.mode === 'cam' && controls.status !== 'error'
+  if (!fight.phase) fight.mirror(activeCamera && controls.status !== 'loading')
   const copy = copiedUntil > performance.now()
   $('connection').textContent = blocked || (!room ? (disconnects ? 'Reconnecting…' : 'Connecting…')
     : paired ? (room.ready[guest] ? 'Friend ready!' : 'Friend connected') : 'Waiting for a friend')
@@ -66,7 +75,7 @@ function updateLobby() {
   $('ready').classList.toggle('gold', !waiting)
   $('change').hidden = !!blocked || !(activeCamera || selected)
   $('change').textContent = activeCamera && !selected ? 'Cancel camera' : 'Change controls'
-  const cameraHint = activeCamera && !waiting ? 'Hold both fists by your cheeks to get ready, or click above.' : controls.instructions
+  const cameraHint = activeCamera && !waiting ? 'Hold both fists by your cheeks to block and get ready. Faster punches hit harder.' : controls.instructions
   $('guide').textContent = selected ? cameraHint : controls.message
   $('guide').hidden = !!blocked || !$('guide').textContent
   $('new').hidden = !blocked
@@ -125,42 +134,48 @@ function checkGuard(guard) {
 function onMove(pose) {
   if (!fight.phase) checkGuard(controls.mode === 'cam' ? pose.guard : 0)
   fight.pose(pose)
-  // Send the start of a defensive motion as soon as it crosses a hit threshold.
-  const dodge = pose.y >= .52 ? 2 : Math.abs(pose.x) >= .56 ? Math.sign(pose.x) : 0
-  const guard = pose.guard >= .62
-  if (controls.mode === 'keys' || guard !== lastGuard || dodge !== lastDodge || performance.now() - lastPose >= 38) publishPose()
-  lastDodge = dodge
-  lastGuard = guard
+  if (controls.mode === 'keys' || pose.rig) publishPose()
 }
 
 function publishPose() {
   if (!match() || document.hidden || socket.bufferedAmount > 4096 || controls.status !== 'ready') return
   lastPose = performance.now()
-  send({ type: 'pose', ...controls.pose })
+  if (socket.readyState !== WebSocket.OPEN) return
+  if (controls.pose.rig) socket.send(packPose(controls.pose))
+  else send({ type: 'pose', ...controls.pose })
 }
-// Keep still poses alive and avoid queueing tracking frames behind delayed packets.
+// Camera samples publish at capture time. Only the keyboard needs a keepalive.
 setInterval(() => {
-  if (performance.now() - lastPose >= 47) publishPose()
-}, 50)
+  if (controls.mode === 'keys' && performance.now() - lastPose > 175) publishPose()
+}, 200)
 
-function punch(hand) {
+function punch(hand, power = .5) {
+  if (!fight.phase && controls.mode === 'cam' && controls.status === 'ready') {
+    $('practice').textContent = (hand === 'l' ? 'Jab ' : 'Cross ') + Math.round(power * 100) + '%'
+    sound.play('swing')
+    clearTimeout(practiceTimer)
+    practiceTimer = setTimeout(() => { $('practice').textContent = 'Warm up' }, 850)
+  }
   if (fight.phase !== 'fight' || document.hidden) return
-  // An alternating hand just before recovery should land on the first legal frame.
-  const wait = canStrike - performance.now()
+  // Buffer fast key taps. Camera strikes go straight to the server so
+  // feedback follows the observed punch, even on a high-latency link.
+  const wait = controls.mode === 'keys' ? canStrike - performance.now() : 0
   if (wait > 0) {
     if (wait > 165 || queued) return
-    queued = hand
+    queued = { hand, power }
     queuedTimer = setTimeout(() => {
       const buffered = queued
       queued = null
-      punch(buffered)
+      punch(buffered.hand, buffered.power)
     }, Math.ceil(wait) + 2)
     return
   }
-  send({ type: 'punch', hand })
+  send({ type: 'punch', hand, power: Math.round(power * 100) / 100 })
 }
 
 function backToRoom() {
+  fight.wins.fill(0)
+  controls.camera.resting = false
   clearTimeout(queuedTimer)
   queued = null
   canStrike = 0
@@ -188,6 +203,7 @@ function receive(msg) {
       break
     }
     case 'start':
+      controls.camera.resting = false
       $('lobby').hidden = $('toast').hidden = true
       document.activeElement?.blur()
       rivalLeft = false
@@ -202,14 +218,15 @@ function receive(msg) {
       break
     case 'state':
       fight.state(msg)
-      if (controls.status !== 'ready' && match()) $('tips').textContent = controls.message
+      if (controls.status !== 'ready' && match() && $('tips').textContent !== controls.message) $('tips').textContent = controls.message
       break
     case 'punch':
-      if (msg.by === fight.you) canStrike = performance.now() + msg.delay + 140
+      if (msg.by === fight.you && controls.mode === 'keys') canStrike = performance.now() + msg.delay + 140
       fight.punch(msg)
       break
     case 'impact': fight.impact(msg); break
     case 'end':
+      controls.camera.resting = true
       fight.end(msg)
       if (msg.reason === 'left') left()
       break
@@ -236,7 +253,13 @@ function connect() {
     disconnects = 0
     send({ type: 'join', mode: code ? 'join' : 'create', code })
   }
-  ws.onmessage = event => receive(JSON.parse(event.data))
+  ws.binaryType = 'arraybuffer'
+  ws.onmessage = event => {
+    if (event.data instanceof ArrayBuffer) {
+      const pose = unpackPose(event.data)
+      if (pose) fight.receivePose(pose.rig)
+    } else receive(JSON.parse(event.data))
+  }
   ws.onclose = () => {
     if (leaving || blocked) return
     room = null
@@ -302,7 +325,7 @@ document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement) icon('full', 'shrink', 'Exit fullscreen')
   else icon('full', 'expand', 'Fullscreen')
 })
-for (let i = 0; i < 36; i++) {
+for (let i = 0; i < (budget.lite ? 8 : 36); i++) {
   const spark = document.createElement('i')
   const size = 2 + Math.floor(Math.random() * 4)
   Object.assign(spark.style, {

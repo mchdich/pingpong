@@ -2,9 +2,10 @@
 // the same motion works at different camera distances and aspect ratios.
 const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, n));
 const mix = (a, b, t) => a + (b - a) * t;
+const gloveY = hand => clamp(0.3 + hand.y * 0.61);
 const visible = p => p && (p.visibility ?? 1) > 0.35 && Number.isFinite(p.x + p.y + p.z);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-const neutral = { x: 0, y: 0, guard: 0, lx: 0.25, ly: 0.45, rx: 0.75, ry: 0.45 };
+const neutral = { x: 0, y: 0, guard: 0, lx: 0.25, ly: 0.45, rx: 0.75, ry: 0.45, rig: null };
 
 function body(points, aspect, calibrating) {
   const nose = points[0], l = points[11], r = points[12];
@@ -16,12 +17,12 @@ function body(points, aspect, calibrating) {
   // Ear midpoint damps the nose's small sideways jump during a head turn.
   const [a, b] = [points[7], points[8]];
   const x = visible(a) && visible(b) ? mix(nose.x, (a.x + b.x) / 2, 0.35) : nose.x;
-  return { x, y: nose.y / aspect, width };
+  return { x, noseX: nose.x, y: nose.y / aspect, width };
 }
 
 function arm(points, world, side, head, aspect, scale, time) {
   const shoulder = points[11 + side], elbow = points[13 + side], wrist = points[15 + side];
-  if (!visible(wrist) || wrist.x < 0 || wrist.x > 1 || wrist.y < 0 || wrist.y > 1) return;
+  if (!visible(wrist)) return;
   // Blend the wrist with the thumb, pinky and index landmarks. An occluded
   // fingertip should not fling a glove or fire a strike.
   let x = wrist.x * 3, y = wrist.y * 3, count = 3;
@@ -33,8 +34,9 @@ function arm(points, world, side, head, aspect, scale, time) {
       count++;
     }
   }
-  x = (head.x - x / count) / scale;
-  y = (y / count / aspect - head.y) / scale;
+  const fistX = x / count, fistY = y / count / aspect;
+  x = (head.x - fistX) / scale;
+  y = (fistY - head.y) / scale;
   // Lite's image-space Z scales with the crop. Its world landmarks give
   // a more consistent measure of extension through torso rotation.
   let depth = (shoulder.z - wrist.z) / (scale * 4);
@@ -45,13 +47,47 @@ function arm(points, world, side, head, aspect, scale, time) {
   }
   return {
     time, x, y, depth: clamp(depth, -1, 2.5),
+    fistX, fistY,
+    inFrame: wrist.x >= 0 && wrist.x <= 1 && wrist.y >= 0 && wrist.y <= 1,
     lift: visible(elbow) ? (shoulder.y - elbow.y) / aspect / scale : null,
     inward: (shoulder.x - wrist.x) / scale * (side ? -1 : 1),
-    // The wrist sits below the knuckles. Allow a tucked guard at chin
-    // height even when the camera foreshortens the shoulder span.
-    guard: clamp((0.78 - Math.abs(x)) * 5) *
-      clamp((0.62 - Math.abs(y - 0.18)) * 5) * clamp((1.38 - depth) * 4)
+    // Accept a high cover or a chin guard. Two borderline measurements
+    // shouldn't multiply into a false negative on an otherwise good guard.
+    guard: clamp(Math.min((0.9 - Math.abs(x)) * 5, (0.8 - y) * 5,
+      (y + 0.67) * 5, (1.43 - depth) * 4))
   };
+}
+
+// An arm straight down at rest has an open elbow too. Combine the angle
+// between upper arm and forearm with lift and forward travel toward the lens.
+function extension(hand, world, side) {
+  const forward = clamp((hand.depth - 0.65) / 0.7);
+  const lifted = hand.lift === null ? 0 : clamp((hand.lift + 0.6) / 0.55);
+  let open = 0, drive = 0;
+  if (world.length >= 17 && lifted > 0) {
+    const shoulder = world[11 + side], elbow = world[13 + side], wrist = world[15 + side];
+    const upper = distance(shoulder, elbow), lower = distance(elbow, wrist);
+    if (upper > 0.01 && lower > 0.01) {
+      const span = distance(shoulder, wrist);
+      const cosine = (span * span - upper * upper - lower * lower) / (2 * upper * lower);
+      open = clamp((cosine + 0.25) / 1.05);
+      // A hook can travel forward with a bent elbow. In that case the
+      // upper arm points at the camera even as the wrist moves sideways.
+      drive = clamp(((shoulder.z - elbow.z) / upper - 0.64) / 0.26) *
+        clamp(((shoulder.y - elbow.y) / upper + 0.6) / 0.3);
+    }
+  }
+  const aimed = clamp((hand.depth - 0.15) / 0.4);
+  const straight = Math.max(lifted, clamp((hand.depth - 1) / 0.35)) *
+    mix(forward, 1, lifted * open * aimed);
+  return Math.max(straight, drive * aimed * mix(0.55, 1, open));
+}
+
+function roll(left, right, aspect) {
+  if (!visible(left) || !visible(right)) return;
+  // Project into the mirrored view before computing the clockwise angle.
+  const dx = left.x - right.x, dy = (right.y - left.y) / aspect;
+  return dx < 0 ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
 }
 
 // Each arm has a short, time-based history and a release latch. Compare the
@@ -82,9 +118,10 @@ class Strike {
       }
     }
     while (history.length && now.time - history[0].time > 245) history.shift();
-    let strength = 0;
+    let strength = 0, speed = 0;
     for (const prev of history) {
-      if (now.time - prev.time < 28 || now.lift < -0.58 || now.y > 0.78) continue;
+      const dt = now.time - prev.time;
+      if (dt < 28 || now.lift < -0.58 || now.y > 0.78) continue;
       const reach = now.depth - prev.depth;
       const raise = now.lift !== null && prev.lift !== null ? now.lift - prev.lift : 0;
       const sweep = now.inward - prev.inward;
@@ -97,10 +134,17 @@ class Strike {
         (sweep > 0.15 && raise > 0.5));
       if (straight || snap || hook) {
         strength = Math.max(strength, clamp(reach) + clamp(raise) + clamp(sweep));
+        // Peak outward motion in shoulder widths per second. Depth captures
+        // a straight, sweep captures a hook, and the elbow helps when the
+        // wrist obscures the forearm. Bound very short samples to limit jitter.
+        const travel = Math.hypot(clamp(reach), 0.65 * clamp(raise), 0.9 * clamp(sweep));
+        speed = Math.max(speed, travel * 1000 / Math.max(50, dt));
       }
     }
     if (strength) {
-      this.peak = { ...now };
+      // A deliberate extension around 2 widths/s is gentle. A quick
+      // extension around 7.5 widths/s reaches full game power.
+      this.peak = { ...now, power: clamp((speed - 1) / 6.5, 0.05, 1) };
       history.length = 0;
     } else {
       history.push(now);
@@ -134,21 +178,66 @@ export class Motion {
     this.lastStrike = -Infinity;
     this.pose = { ...neutral };
     this.arms = [new Strike(), new Strike()];
+    this.lastGuard = [-Infinity, -Infinity];
+    this.handsDownAt = -Infinity;
+    this.seen = new Float64Array(16).fill(-Infinity);
     this.onPose(this.pose);
+  }
+
+  // The renderer receives continuous measurements in one fixed coordinate
+  // system, independent of the gesture thresholds, punch latch and cooldown.
+  rig(points, world, hands, aspect, time) {
+    const { noseX, y, width } = this.center;
+    const X = p => (noseX - p.x) / width;
+    const Y = p => (p.y / aspect - y) / width;
+    const left = points[11], right = points[12], previous = this.pose.rig;
+    // The model occasionally swaps both sides during a fast head turn.
+    // A reversed shoulder line (unlike crossed gloves) signals that glitch.
+    if (left.x < right.x && time - this.seen[5] <= 150) return previous;
+    if (left.x >= right.x) this.seen[5] = time;
+    const tilt = roll(points[2], points[5], aspect) ?? roll(points[7], points[8], aspect);
+    const rig = [X(points[0]), Y(points[0]), tilt ?? 0,
+      (X(left) + X(right)) / 2, (Y(left) + Y(right)) / 2, roll(left, right, aspect)];
+    if (tilt !== undefined) this.seen[2] = time;
+    else if (time - this.seen[2] <= 150) rig[2] = previous[2];
+    for (let side = 0; side < 2; side++) {
+      const base = 6 + 5 * side;
+      const hand = hands[side], elbow = points[13 + side], shoulder = points[11 + side];
+      const sign = side ? 1 : -1;
+      if (hand) {
+        this.seen[base] = time;
+        rig.push((noseX - hand.fistX) / width, (hand.fistY - y) / width, extension(hand, world, side));
+      } else if (time - this.seen[base] <= 150) {
+        rig.push(previous[base], previous[base + 1], previous[base + 2]);
+      } else {
+        rig.push(X(shoulder) + sign * 0.08, Y(shoulder) + 1.35, 0);
+      }
+      if (visible(elbow)) {
+        this.seen[base + 3] = time;
+        rig.push(X(elbow), Y(elbow));
+      } else if (time - this.seen[base + 3] <= 150) {
+        rig.push(previous[base + 3], previous[base + 4]);
+      } else {
+        rig.push(X(shoulder) + sign * 0.12, Y(shoulder) + 0.68);
+      }
+    }
+    return rig;
+  }
+
+  loseTracking() {
+    this.sample = null;
+    if (this.center && this.code !== 'lost') {
+      this.clear();
+      this.status('lost', 'Step back into view to resume tracking.');
+    } else if (!this.center) {
+      this.status('searching', 'Face the camera with both shoulders in view.');
+    }
   }
 
   update(points, world, aspect, time) {
     const head = body(points, aspect, !this.center);
     if (!head) {
-      if (time - this.last > 320) {
-        this.sample = null;
-        if (this.center && this.code !== 'lost') {
-          this.clear();
-          this.status('lost', 'Step back into view to resume tracking.');
-        } else if (!this.center) {
-          this.status('searching', 'Face the camera with both shoulders in view.');
-        }
-      }
+      if (time - this.last > 320) this.loseTracking();
       return;
     }
     const elapsed = time - this.last;
@@ -162,7 +251,7 @@ export class Motion {
         return;
       }
       s.count++;
-      for (const k of ['x', 'y', 'width']) s[k] = mix(s[k], head[k], 1 / s.count);
+      for (const k of ['x', 'noseX', 'y', 'width']) s[k] = mix(s[k], head[k], 1 / s.count);
       if (s.count < 5 || time - s.time < 600) return;
       this.center = s;
     }
@@ -176,20 +265,39 @@ export class Motion {
       guard: 1
     };
     const scale = mix(center.width, clamp(head.width, center.width * 0.7, center.width * 1.3), 0.35);
-    let strike, strongest = 0;
+    const hands = [0, 1].map(side => arm(points, world, side, head, aspect, scale, time));
+    // Lifting both fists into cover can look like a depth change. Start a
+    // fresh history at the guard so the player can immediately punch out.
+    if (this.pose.ly > 0.73 && this.pose.ry > 0.73) this.handsDownAt = time;
+    if (time - this.handsDownAt < 245 && hands.every(a => a?.inFrame && a.guard >= 0.62) &&
+        this.pose.ly - gloveY(hands[0]) > 0.05 && this.pose.ry - gloveY(hands[1]) > 0.05) {
+      this.arms = [new Strike(), new Strike()];
+    }
+    let strike, power, strongest = 0;
     for (const side of [0, 1]) {
       const hand = side === 0 ? 'l' : 'r';
-      const a = arm(points, world, side, head, aspect, scale, time);
+      const a = hands[side]?.inFrame ? hands[side] : null;
       // The opposite arm can move too. Avoid biasing simultaneous
       // candidates toward the arm we happened to evaluate first.
       const strength = this.arms[side].update(a);
       if (strength > strongest) {
         strike = hand;
         strongest = strength;
+        power = this.arms[side].peak.power;
       }
-      goal[hand + 'x'] = a ? clamp(0.5 + a.x * 0.63) : neutral[hand + 'x'];
-      goal[hand + 'y'] = a ? clamp(0.3 + a.y * 0.61) : 0.87;
-      goal.guard = Math.min(goal.guard, a?.guard ?? 0);
+      // The detector can lose one wrist briefly where gloves overlap.
+      // Keep an established cover for one or two frames only. A visible
+      // hand dropping or extending must release guard immediately.
+      if (a) this.lastGuard[side] = a.guard >= 0.62 ? time : -Infinity;
+      if (!a && this.pose.guard >= 0.62 && time - this.lastGuard[side] <= 75) {
+        goal[hand + 'x'] = this.pose[hand + 'x'];
+        goal[hand + 'y'] = this.pose[hand + 'y'];
+        goal.guard = Math.min(goal.guard, this.pose.guard);
+      } else {
+        goal[hand + 'x'] = a ? clamp(0.5 + a.x * 0.63) : neutral[hand + 'x'];
+        goal[hand + 'y'] = a ? gloveY(a) : 0.87;
+        goal.guard = Math.min(goal.guard, a?.guard ?? 0);
+      }
     }
     // Use a time constant instead of a fixed frame count to keep lag low on
     // slow cameras. Fast movements use a shorter smoothing window.
@@ -198,11 +306,12 @@ export class Motion {
       const weight = 1 - Math.exp(-elapsed / (delta > 0.2 ? 19 : 45));
       goal[key] = mix(this.pose[key], goal[key], weight);
     }
+    goal.rig = this.rig(points, world, hands, aspect, time);
     this.pose = goal;
     this.onPose(goal);
     if (strike && time - this.lastStrike > 250) {
       this.lastStrike = time;
-      this.onPunch(strike);
+      this.onPunch(strike, power);
     }
   }
 }

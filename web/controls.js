@@ -12,9 +12,12 @@ const overlay = $('landmarks')
 const ctx = overlay.getContext('2d')
 
 function landmarks(points) {
-  if (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight) {
-    overlay.width = video.videoWidth
-    overlay.height = video.videoHeight
+  if (!video.videoWidth) return
+  const target = Math.min(320, video.videoWidth)
+  const scaledHeight = Math.round(video.videoHeight / video.videoWidth * target)
+  if (overlay.width !== target || overlay.height !== scaledHeight) {
+    overlay.width = target
+    overlay.height = scaledHeight
   }
   const { width, height } = overlay
   ctx.clearRect(0, 0, width, height)
@@ -58,13 +61,21 @@ export class Controls {
   constructor(onMove, onPunch, onChange) {
     this.onMove = onMove
     this.onChange = onChange
-    this.strike = hand => {
-      this.lastShot = performance.now() + 300
-      $('tracking').textContent = hand === 'l' ? 'Jab!' : 'Cross!'
-      onPunch(hand)
+    this.strike = (hand, power = .5) => {
+      this.lastShot = performance.now() + 700
+      if (this.mode === 'cam') {
+        $('tracking').textContent = (hand === 'l' ? 'Jab ' : 'Cross ') + Math.round(power * 100) + '%'
+      }
+      onPunch(hand, power)
     }
+    let painted = 0
     this.camera = new Camera(video, {
-      onLandmarks: landmarks,
+      onLandmarks: points => {
+        const now = performance.now()
+        if (points.length && now - painted < (this.camera.lite ? 74 : 30)) return
+        painted = now
+        landmarks(points)
+      },
       onPose: pose => {
         this.update(pose)
         if (this.status !== 'ready' || performance.now() < this.lastShot) return
@@ -110,7 +121,7 @@ export class Controls {
   get instructions() {
     return this.mode === 'keys'
       ? 'J / K punch    ·    A / D lean    ·    S duck    ·    Space guard'
-      : 'Punch and pull back. Lean or duck to dodge. Raise both hands to guard.'
+      : 'Faster punches hit harder. Fists up to block. Lean or duck to dodge.'
   }
 
   update(pose) {

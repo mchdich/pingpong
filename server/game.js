@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
+import { unpackPose } from '../web/pose.js'
 import { Bout } from './bout.js'
 import { serve } from './static.js'
 
@@ -115,7 +116,21 @@ export function createGame({ countdown = 3000, duration = 60000, roomCap = Numbe
       const now = performance.now()
       tokens = Math.min(120, tokens + (now - last) * .075) - 1
       last = now
-      if (tokens < 0 || binary) return client.close(1008, 'Invalid input rate or format')
+      if (tokens < 0) return client.close(1008, 'Invalid input rate')
+      if (binary) {
+        const { room, index } = client
+        if (!room?.bout || room.bout.over) return
+        const pose = unpackPose(bytes)
+        if (!pose) return
+        room.bout.tick(now)
+        if (room.bout.over) return
+        room.bout.pose(index, pose, now, true)
+        // Relay each camera update immediately and skip stale poses if the
+        // peer is backed up. Don't wait for the next score snapshot.
+        const peer = room.clients[1 - index]
+        if (peer?.readyState === WebSocket.OPEN && peer.bufferedAmount < 4096) peer.send(bytes)
+        return
+      }
       let data
       try { data = JSON.parse(bytes.toString()) } catch { return }
       if (!data || typeof data.type !== 'string') return
@@ -143,7 +158,7 @@ export function createGame({ countdown = 3000, duration = 60000, roomCap = Numbe
       bout.tick(now)
       if (bout.over) return
       if (data.type === 'pose') bout.pose(index, data, now)
-      if (data.type === 'punch') bout.punch(index, data.hand, now)
+      if (data.type === 'punch') bout.punch(index, data.hand, now, data.power)
     })
   })
 

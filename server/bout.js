@@ -1,7 +1,7 @@
 // All times use the server's monotonic clock, in milliseconds.
 const punches = {
-  l: { delay: 410, damage: 9, cost: 13, blockCost: 19, chip: 1 },
-  r: { delay: 490, damage: 14, cost: 20, blockCost: 27, chip: 2 },
+  l: { delay: 410, damage: 9, cost: 13, blockCost: 19 },
+  r: { delay: 490, damage: 14, cost: 20, blockCost: 27 },
 }
 const neutral = { x: 0, y: 0, guard: 0, lx: .25, ly: .45, rx: .75, ry: .45 }
 const poseKeys = Object.keys(neutral)
@@ -10,12 +10,13 @@ const round = n => Math.round(n * 100) / 100
 function fighter() {
   return {
     pose: { ...neutral }, hp: 100, stamina: 100, readyAt: 0, recoverAt: 0,
-    zone: 'center', movedAt: 0, expires: 0, pending: null,
-    stats: { hits: 0, thrown: 0, blocks: 0, dodges: 0 },
+    zone: 'center', movedAt: 0, expires: 0, pending: null, counterUntil: 0,
+    stats: { hits: 0, thrown: 0, blocks: 0, dodges: 0, counters: 0 },
   }
 }
 
-function move(f, data, now) {
+function move(f, data, now, camera = false) {
+  f.camera = camera
   for (const key of poseKeys) {
     f.pose[key] = round(Math.max(key === 'x' ? -1 : 0, Math.min(1, data[key])))
   }
@@ -32,7 +33,7 @@ function move(f, data, now) {
 }
 
 function guard(f, now) {
-  return f.stamina >= 12 && now >= f.readyAt ? f.pose.guard : 0
+  return f.stamina >= 12 && now >= f.readyAt && f.pose.guard >= .62 ? 1 : 0
 }
 
 function recover(f, from, to) {
@@ -50,53 +51,64 @@ export class Bout {
     this.over = false
   }
 
-  pose(by, data, now) {
+  pose(by, data, now, camera = false) {
     const f = this.fighters[by]
     if (!poseKeys.every(key => Number.isFinite(data[key]))) return
-    move(f, data, now)
+    move(f, data, now, camera)
     f.expires = now + 600
   }
 
-  punch(by, hand, now) {
+  punch(by, hand, now, velocity) {
     if (this.over || now < this.bell || now >= this.deadline || (hand !== 'l' && hand !== 'r')) return
     const f = this.fighters[by], target = this.fighters[1 - by]
     const spec = punches[hand]
     if (f.pending || now < f.readyAt || f.stamina < spec.cost) return
+    // The camera measures relative hand speed. Only the server converts
+    // that sample to damage. Keyboard and older clients get a medium strike.
+    const power = Number.isFinite(velocity) ? round(Math.min(1, Math.max(0, velocity))) : .5
+    const counter = now < f.counterUntil
+    f.counterUntil = 0
 
     // Lock aim at wind-up. A slight lead-in allows dodging on anticipation.
     // Staying leaned over permanently just gives the opponent a new target.
     const zone = now - target.movedAt <= 250 ? 'center' : target.zone
     const aimX = zone === 'center' ? 0 : target.pose.x
     const aimY = zone === 'center' ? 0 : target.pose.y
-    f.pending = { by, hand, at: now + spec.delay, zone }
-    f.readyAt = f.recoverAt = f.pending.at + 140
+    // A camera player is already extending their actual arm when the
+    // detector fires. Preserve a short reaction window for the defender.
+    const delay = f.camera ? (hand === 'l' ? 300 : 350) : spec.delay
+    f.pending = { by, hand, at: now + delay, zone, power, counter }
+    f.readyAt = f.recoverAt = f.pending.at + (f.camera ? 85 : 140)
     f.stamina -= spec.cost
     f.stats.thrown++
-    this.emit({ type: 'punch', by, hand, delay: spec.delay, aimX, aimY })
+    this.emit({ type: 'punch', by, hand, delay, aimX, aimY, power, counter })
   }
 
-  impact({ by, hand, at, zone }) {
+  impact({ by, hand, at, zone, power, counter }) {
     const attacker = this.fighters[by], target = this.fighters[1 - by]
     attacker.pending = null
     const spec = punches[hand]
     let damage = 0, result
     if (target.expires && zone !== target.zone) {
       target.stats.dodges++
+      // Reward a timed dodge with one short window to strike back.
+      target.counterUntil = at + 1400
       result = 'dodge'
-    } else if (guard(target, at) >= .62) {
-      target.stamina = Math.max(0, target.stamina - spec.blockCost)
+    } else if (guard(target, at)) {
+      target.stamina = Math.max(0, target.stamina - Math.round(spec.blockCost * (.7 + .6 * power)))
       target.recoverAt = Math.max(target.recoverAt, at + 450)
       target.stats.blocks++
-      damage = spec.chip
       result = 'block'
     } else {
       attacker.stats.hits++
-      damage = spec.damage
+      if (counter) attacker.stats.counters++
+      damage = Math.round(spec.damage * (.6 + .8 * power)) + (counter ? 4 : 0)
+      target.counterUntil = 0
       result = 'hit'
     }
     damage = Math.min(target.hp, damage)
     target.hp -= damage
-    this.emit({ type: 'impact', by, hand, result, damage })
+    this.emit({ type: 'impact', by, hand, result, damage, power, counter })
   }
 
   advance(until) {
@@ -137,7 +149,8 @@ export class Bout {
       type: 'state', phase: this.over ? 'over' : before ? 'countdown' : 'fight',
       ms: this.over ? 0 : Math.ceil(Math.max(0, (before ? this.bell : this.deadline) - now)),
       players: this.fighters.map(f => ({
-        ...f.pose, guard: guard(f, now), hp: f.hp, stamina: Math.round(f.stamina), ...f.stats,
+        ...f.pose, camera: !!f.camera, guard: guard(f, now), hp: f.hp, stamina: Math.floor(f.stamina),
+        counterMs: Math.max(0, Math.ceil(f.counterUntil - now)), ...f.stats,
       })),
     }
   }

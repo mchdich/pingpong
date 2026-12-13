@@ -1,4 +1,5 @@
 import { Motion } from './motion.js';
+import { CameraPacer } from '../pacing.js';
 
 const noop = () => {};
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
@@ -73,6 +74,8 @@ function errorMessage(error) {
 export class Camera {
   constructor(video, { onPose = noop, onPunch = noop, onStatus = noop, onLandmarks = noop } = {}) {
     this.video = video;
+    this.lite = false;
+    this.resting = false;
     this.onLandmarks = onLandmarks;
     this.onStatus = onStatus;
     this.motion = new Motion({ onPose, onPunch, onStatus });
@@ -93,7 +96,7 @@ export class Camera {
         audio: false,
         video: {
           facingMode: 'user',
-          width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 }
+          width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: this.lite ? 24 : 30, max: 30 }
         }
       });
       if (signal.aborted) return stopTracks(stream);
@@ -127,7 +130,8 @@ export class Camera {
 
   run(signal, detector) {
     const video = this.video;
-    let busy = false, lastTime = -Infinity, lastFrame = -1, id;
+    const pacer = new CameraPacer();
+    let busy = false, lastFrame = -1, id;
     let lastResult = performance.now();
     const request = video.requestVideoFrameCallback?.bind(video) || requestAnimationFrame;
     const cancel = video.cancelVideoFrameCallback?.bind(video) || cancelAnimationFrame;
@@ -135,14 +139,16 @@ export class Camera {
       if (signal.aborted) return;
       id = request(tick);
       const mediaTime = frame?.mediaTime ?? video.currentTime;
-      if (busy || video.readyState < 2 || mediaTime === lastFrame) return;
-      if (time - lastTime < (detector.fallback ? 48 : 15)) return;
-      lastTime = time;
+      if (document.hidden || busy || video.readyState < 2 || mediaTime === lastFrame) return;
+      const idle = this.resting || this.motion.code === 'lost' || this.motion.code === 'searching';
+      if (!pacer.due(time, detector.fallback, this.lite, idle)) return;
       lastFrame = mediaTime;
       busy = true;
       let result;
+      const started = performance.now();
       try {
         result = await detector.frame(video, time);
+        pacer.record(performance.now() - started);
       } catch {
         if (signal.aborted) return;
         if (!detector.fallback) {
@@ -158,7 +164,7 @@ export class Camera {
       } finally {
         busy = false;
       }
-      if (signal.aborted || performance.now() - time >= 400) return;
+      if (signal.aborted || document.hidden || performance.now() - time >= 320) return;
       lastResult = time;
       this.onLandmarks(result.points);
       this.motion.update(result.points, result.world, video.videoWidth / video.videoHeight, time);
@@ -166,11 +172,17 @@ export class Camera {
     id = request(tick);
     const watchdog = setInterval(() => {
       const now = performance.now();
-      if (now - lastResult > 500) {
+      if (now - lastResult > 500 && !document.hidden) {
         this.onLandmarks([]);
-        this.motion.update([], [], 1, now);
+        this.motion.loseTracking();
       }
     }, 250);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.onLandmarks([]);
+        this.motion.loseTracking();
+      }
+    }, { signal });
     signal.addEventListener('abort', () => {
       cancel(id);
       clearInterval(watchdog);

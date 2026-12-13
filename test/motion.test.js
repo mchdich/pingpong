@@ -6,15 +6,19 @@ import { Motion } from '../web/tracking/motion.js';
 // Build a pose in shoulder widths. Positive X is to the player's right,
 // which maps to decreasing raw camera X. Depth is relative to the shoulder.
 function setup({ width = 0.24, aspect = 4 / 3, step = 40 } = {}) {
-  const punches = [], statuses = [];
+  const punches = [], powers = [], statuses = [];
   let pose, time = 0;
   const motion = new Motion({
     onPose: value => { pose = value; },
-    onPunch: hand => punches.push(hand),
+    onPunch: (hand, power) => {
+      punches.push(hand);
+      powers.push(power);
+    },
     onStatus: code => statuses.push(code)
   });
   motion.reset();
-  function frame({ x = 0, y = 0, l = {}, r = {}, missing = [], world = true } = {}) {
+  function frame({ x = 0, y = 0, l = {}, r = {}, missing = [], world = true,
+    tilt = 0, shoulderTilt = 0, sx = 0, sy = 0 } = {}) {
     const p = [], w = [];
     function point(i, dx, dy, depth = 0) {
       p[i] = {
@@ -24,14 +28,16 @@ function setup({ width = 0.24, aspect = 4 / 3, step = 40 } = {}) {
       w[i] = { x: -dx * 0.35, y: dy * 0.35, z: -depth * 0.35 };
     }
     point(0, 0, 0);
-    point(7, -0.15, 0);
-    point(8, 0.15, 0);
+    point(7, -0.15 * Math.cos(tilt), -0.15 * Math.sin(tilt));
+    point(8, 0.15 * Math.cos(tilt), 0.15 * Math.sin(tilt));
     for (const side of [0, 1]) {
       const sign = side ? 1 : -1;
       const { extension = 0, height = 0.18, depth = 0.62 + extension * 0.73,
-        sweep = extension * 0.22, lift = extension * 0.62 } = side ? r : l;
-      point(11 + side, sign * 0.5, 0.42);
-      point(13 + side, sign * 0.55, 1.1 - lift);
+        sweep = extension * 0.22, lift = extension * 0.62,
+        elbowX = sign * 0.55, elbowDepth = 0 } = side ? r : l;
+      point(11 + side, sx + sign * 0.5 * Math.cos(shoulderTilt),
+        0.42 + sy + sign * 0.5 * Math.sin(shoulderTilt));
+      point(13 + side, elbowX, 1.1 - lift, elbowDepth);
       point(15 + side, sign * (0.4 - sweep), height + 0.1, depth);
       for (const i of [17, 19, 21]) point(i + side, sign * (0.4 - sweep), height - 0.1, depth);
     }
@@ -42,8 +48,58 @@ function setup({ width = 0.24, aspect = 4 / 3, step = 40 } = {}) {
     for (let i = 0; i < count; i++) frame(options);
     return pose;
   }
-  return { frame, hold, punches, statuses, motion };
+  return { frame, hold, punches, powers, statuses, motion };
 }
+
+test('rig directly mirrors calibrated nose, tilt, shoulders, crossed fists and independent elbows', () => {
+  for (const options of [{ width: 0.13, aspect: 16 / 9 }, { width: 0.36, aspect: 4 / 3 }]) {
+    const { motion, hold, frame } = setup(options);
+    assert.equal(motion.pose.rig, null);
+    hold({ x: 0.12, y: 0.04 });
+    const { rig } = frame({
+      x: 0.15, y: -0.1, tilt: -0.27, shoulderTilt: 0.21, sx: 0.1, sy: -0.06,
+      l: { sweep: 0.85, height: -0.15, elbowX: -0.23, lift: 0.3 },
+      r: { sweep: 0.7, height: 0.72, elbowX: 1.07, lift: 0.1 }
+    });
+    const expected = [0.03, -0.14, -0.27, 0.13, 0.22, 0.21,
+      0.48, -0.29, 0, -0.2, 0.66, -0.27, 0.58, 0, 1.1, 0.86];
+    assert.equal(rig.length, 16);
+    expected.forEach((value, i) => assert.ok(Math.abs(value - rig[i]) < 1e-6, `rig[${i}] = ${rig[i]}`));
+    const wide = frame({ l: { sweep: -1.4 }, r: { height: 1.6 } });
+    assert.ok(Math.abs(wide.rig[6] + 1.92) < 1e-6);
+    assert.ok(Math.abs(wide.rig[12] - 1.56) < 1e-6);
+  }
+});
+
+test('rig reach follows a held extension, then retracts on the next sample, even during cooldown', () => {
+  for (const world of [true, false]) {
+    const { frame, hold, punches } = setup();
+    assert.equal(hold({ world }).rig[8], 0);
+    const partial = frame({ world, l: { extension: 0.5, elbowDepth: 0.3 } });
+    assert.ok(partial.rig[8] > 0 && partial.rig[8] < 1);
+    const extended = { world, l: { extension: 1, elbowDepth: 0.65 } };
+    assert.ok(frame(extended).rig[8] > 0.99);
+    assert.ok(hold(extended, 40).rig[8] > 0.99);
+    assert.deepEqual(punches, ['l']);
+    const back = frame({ world, r: { extension: 1, elbowDepth: 0.65 } });
+    assert.equal(back.rig[8], 0);
+    assert.ok(back.rig[13] > 0.99);
+    assert.equal(frame({ world }).rig[13], 0);
+  }
+});
+
+test('rig holds intermittent wrist and elbow loss, then lowers only the missing joints', () => {
+  const { hold, frame } = setup();
+  const before = hold({ l: { height: -0.1, lift: 0.3 } }).rig;
+  const occluded = { missing: [13, 15], r: { height: 0.4 } };
+  const during = hold(occluded, 3).rig;
+  assert.deepEqual(during.slice(6, 11), before.slice(6, 11));
+  assert.ok(Math.abs(during[12] - 0.4) < 1e-6);
+  const after = frame(occluded).rig;
+  assert.ok(after[7] > 1.5 && after[10] > 1);
+  assert.ok(Math.abs(frame({ l: { height: 0.07 } }).rig[7] - 0.07) < 1e-6);
+  assert.equal(hold({ missing: [0] }).rig, null);
+});
 
 test('calibration needs a stable face and two shoulders, then can be re-centered', () => {
   const { hold, motion, statuses } = setup();
@@ -85,6 +141,61 @@ test('guard needs both hands up and releases if one hand disappears', () => {
   assert.deepEqual(punches, []);
 });
 
+test('high and wide cover tolerates a momentary occlusion, lowering a hand releases it', () => {
+  for (const hz of [15, 20, 30]) {
+    const { hold, frame, punches } = setup({ step: 1000 / hz });
+    const raised = { height: -0.34, sweep: -0.32 };
+    const cover = { l: raised, r: raised };
+    hold({});
+    assert.ok(hold(cover).guard >= 0.62);
+    assert.ok(frame({ ...cover, missing: [15] }).guard >= 0.62);
+    assert.ok(hold({ ...cover, missing: [15] }, 3).guard < 0.62);
+    assert.ok(hold(cover).guard >= 0.62);
+    assert.ok(frame({ l: { height: 1 }, r: raised }).guard < 0.62);
+    assert.deepEqual(punches, []);
+  }
+});
+
+test('raising both hands to the face blocks without firing, then permits a jab', () => {
+  for (const hz of [15, 20, 30]) {
+    const step = 1000 / hz;
+    const { hold, frame, punches } = setup({ step });
+    const arms = progress => {
+      const hand = { height: 1.15 - 0.95 * progress, depth: 0.2 + 0.8 * progress,
+        sweep: 0.17 * progress, lift: 0.26 * progress - 0.07 };
+      return { l: hand, r: hand };
+    };
+    hold(arms(0));
+    for (let t = step; t < 200; t += step) frame(arms(t / 200));
+    assert.ok(frame(arms(1)).guard >= 0.62);
+    assert.deepEqual(punches, []);
+    frame({ ...arms(1), l: { extension: 1 } });
+    assert.deepEqual(punches, ['l']);
+  }
+});
+
+test('the same timed extension produces comparable power across camera rates, distances and hands', () => {
+  for (const [duration, low, high] of [[440, 0.08, 0.3], [200, 0.38, 0.66], [110, 0.8, 1]]) {
+    const measured = [];
+    for (const hz of [15, 20, 30]) {
+      for (const width of [0.13, 0.36]) {
+        for (const hand of ['l', 'r']) {
+          const step = 1000 / hz;
+          const { frame, hold, powers, punches } = setup({ width, step });
+          hold({});
+          for (let t = step; t < duration + step; t += step) {
+            frame({ [hand]: { extension: Math.min(1, t / duration) } });
+          }
+          assert.deepEqual(punches, [hand]);
+          assert.ok(powers[0] >= low && powers[0] <= high, `${duration}ms at ${hz} Hz: ${powers[0]}`);
+          measured.push(powers[0]);
+        }
+      }
+    }
+    assert.ok(Math.max(...measured) - Math.min(...measured) < 0.08);
+  }
+});
+
 test('an extension triggers once, holding cannot repeat, and retraction rearms each side', () => {
   for (const world of [true, false]) {
     const { hold, frame, punches } = setup();
@@ -100,7 +211,7 @@ test('an extension triggers once, holding cannot repeat, and retraction rearms e
 });
 
 test('lateral hook, occluded elbow, slow reach, and stillness', () => {
-  const { hold, frame, punches } = setup();
+  const { hold, frame, punches, powers } = setup();
   hold({});
   for (let i = 0; i <= 50; i++) frame({ l: { extension: i / 50 } });
   assert.deepEqual(punches, []);
@@ -110,6 +221,7 @@ test('lateral hook, occluded elbow, slow reach, and stillness', () => {
   hold({});
   frame({ r: { extension: 1 }, missing: [14] });
   assert.deepEqual(punches, ['l', 'r']);
+  assert.ok(powers.every(power => power >= 0.75 && power <= 1));
 });
 
 test('losing tracking clears dodge and block, reacquisition discards stale arm history', () => {

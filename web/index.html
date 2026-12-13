@@ -4,54 +4,54 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Knockout · Sunline Boxing</title>
-  <meta name="theme-color" content="#100e30">
-  <meta name="description" content="Box a friend in your browser. Share a ring, turn on your webcam, and move to punch, block and dodge.">
+  <meta name="theme-color" content="#050912">
+  <meta name="description" content="Box a friend in a 3D ring in your browser. Share a ring, turn on your webcam, and move to punch, block and dodge.">
   <meta property="og:title" content="Knockout · Sunline Boxing">
   <meta property="og:description" content="Join my ring for a 60-second webcam boxing match.">
-  <meta property="og:image" content="https://sunline.club/assets/title.webp">
+  <meta property="og:image" content="https://sunline.club/assets/knockout-3d.jpg">
   <link rel="icon" href="/assets/sun.svg">
-  <link rel="preload" href="/assets/title.webp" as="image">
-  <link rel="preload" href="/assets/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="/game/three.js">
+  <link rel="modulepreload" href="/game/three.core.min.js">
+  <link rel="preload" href="/assets/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
-    <symbol id="volume" viewBox="0 0 24 24"><path d="M1 9h4V7h2V5h2V3h3v18H9v-2H7v-2H5v-2H1zm14-2h2v2h2v6h-2v2h-2v-3h1v-4h-1zm3-4h2v2h2v3h2v8h-2v3h-2v2h-2v-3h2v-3h1V9h-1V6h-2z"/></symbol>
-    <symbol id="silent" viewBox="0 0 24 24"><path d="M1 9h4V7h2V5h2V3h3v18H9v-2H7v-2H5v-2H1zm13-1h3v2h3V8h3v3h-2v2h2v3h-3v-2h-3v2h-3v-3h2v-2h-2z"/></symbol>
-    <symbol id="expand" viewBox="0 0 24 24"><path d="M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zm5 12h3v8h-8v-3h5zm-17 0h3v5h5v3H2z"/></symbol>
-    <symbol id="shrink" viewBox="0 0 24 24"><path d="M2 7h5V2h3v8H2zm12-5h3v5h5v3h-8zm0 12h8v3h-5v5h-3zM2 14h8v8H7v-5H2z"/></symbol>
-    <symbol id="link" viewBox="0 0 24 24"><path d="M10 5h2V3h2V1h7v2h2v7h-2v2h-2v2h-3v-3h2V9h2V4h-5v2h-2v2h-3zM1 14h2v-2h2v-2h3v3H6v2H4v5h5v-2h2v-2h3v3h-2v2h-2v2H3v-2H1zM7 14h2v-2h2v-2h2V8h3v3h-2v2h-2v2h-2v2H7z"/></symbol>
-    <symbol id="cam" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 5h14v2h2v10h-2v2H1zm17 5h2V8h2V6h2v12h-2v-2h-2v-2h-2zM4 8v2h5V8z"/></symbol>
-    <symbol id="keys" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 5h24v15H0zm2 3v2h2V8zm5 0v2h2V8zm5 0v2h2V8zm5 0v2h5V8zM2 12v2h4v-2zm6 0v2h2v-2zm5 0v2h2v-2zm5 0v2h4v-2zM6 16v2h12v-2z"/></symbol>
-    <symbol id="star" viewBox="0 0 16 16"><path d="M7 0h2v3h1v2h6v2h-2v2h-2v3h1v3h-2v-1H9v-1H7v1H5v1H3v-3h1V9H2V7H0V5h6V3h1z"/></symbol>
-    <symbol id="tick" viewBox="0 0 24 24"><path d="M2 10h4v3h3v2h2v-3h2V9h2V6h2V3h5v4h-2v3h-2v3h-2v3h-2v3h-2v2H8v-2H6v-2H4v-2H2z"/></symbol>
-    <symbol id="target" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 1h4v3h4v2h2v4h3v4h-3v4h-2v2h-4v3h-4v-3H6v-2H4v-4H1v-4h3V6h2V4h4zM6 7v10h12V7zM10 10h4v4h-4z"/></symbol>
+    <symbol id="volume" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM15 8a6 6 0 0 1 0 8M18 4a11 11 0 0 1 0 16"/></symbol>
+    <symbol id="silent" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m16 0V4h-5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M9 15l6-6m-7 1-3 3a4.24 4.24 0 0 0 6 6l3-3m-4-8 3-3a4.24 4.24 0 0 1 6 6l-3 3"/></symbol>
+    <symbol id="cam" viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="2"/><path d="M15 10l7-4v12l-7-4"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15h8"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+    <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></symbol>
   </svg>
+  <canvas id="ring" aria-label="3D boxing ring"></canvas>
   <main id="lobby">
-    <div class="sky"></div>
-    <div id="embers" aria-hidden="true"></div>
     <header><div class="brand"><img src="/assets/sun.svg" alt="">SUNLINE</div></header>
     <div id="practice">Warm up</div>
+    <div id="graphics" hidden>3D graphics unavailable. Enable hardware acceleration or try a browser with WebGL 2.</div>
     <section id="room">
-      <h1><img src="/assets/knockout.svg" alt="Knockout"></h1>
-      <div class="strap"><svg><use href="#star"/></svg>WEBCAM BOXING<svg><use href="#star"/></svg></div>
+      <div class="strap">1v1 <b></b> Webcam boxing</div>
+      <h1>Knockout</h1>
       <div id="actions">
         <div id="status" role="status"><i></i><span id="connection">Connecting…</span></div>
-        <button class="action gold" id="invite" disabled><svg><use href="#link"/></svg><span>Copy invite link</span></button>
+        <button class="action primary" id="invite" disabled><svg><use href="#link"/></svg><span>Copy invite link</span></button>
         <input id="manual" aria-label="Invite link" readonly hidden>
         <button class="action" id="camera"><svg><use href="#cam"/></svg><span>Enable camera</span></button>
-        <button class="action gold" id="ready" hidden><svg><use href="#tick"/></svg><span>I'm ready</span></button>
+        <button class="action primary" id="ready" hidden><svg><use href="#tick"/></svg><span>I'm ready</span></button>
         <p id="guide" hidden></p>
         <button class="minor" id="keyboard"><svg><use href="#keys"/></svg><span>Use keyboard</span></button>
         <button class="minor" id="change" hidden>Change controls</button>
-        <a class="action gold" id="new" href="/" hidden>Start a new ring</a>
+        <a class="action primary" id="new" href="/" hidden>Start a new ring</a>
       </div>
     </section>
     <div id="notice"><span class="lock"></span>Camera stays on your device</div>
   </main>
   <section id="arena" aria-label="Ring" hidden>
-    <canvas id="ring"></canvas>
+    <div id="shock"></div>
     <div id="hud">
       <div class="side">
         <div class="label"><span>YOU</span><span id="myHP">100</span></div>
@@ -79,7 +79,7 @@
         <div class="eyebrow" id="reason"></div>
         <h2 id="verdict"></h2>
         <div class="stats" id="stats"></div>
-        <button class="action gold" id="again">Rematch</button>
+        <button class="action primary" id="again">Rematch</button>
         <button class="minor" id="exit">Leave ring</button>
       </div>
     </div>

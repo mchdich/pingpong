@@ -4,7 +4,7 @@
 
 ## Play
 
-Allow the camera, step back until the preview shows your face, shoulders and both hands, then hold still to calibrate. Leave room to move. Use the warm-up mirror to check your movements and try a few punches. Hold both fists near your cheeks until the gloves glow cyan and the ready bar fills, or click **I'm ready**. The round starts when both players are ready.
+Use a browser with WebGL 2. Enable graphics acceleration for the best frame rate. Allow the camera, step back until the preview shows your face, shoulders and both hands, then hold still to calibrate. Leave room to move. Use the warm-up mirror to check your movements and try a few punches. Hold both fists near your cheeks until the gloves glow cyan and the ready bar fills, or click **I'm ready**. The round starts when both players are ready.
 
 | Move | Camera | Keyboard |
 | --- | --- | --- |
@@ -35,5 +35,5 @@ The included Fly configuration targets the existing single-machine Sunline app. 
 ## Credits
 
 - [MediaPipe runtime and model](web/tracking/mediapipe/NOTICE.txt) with [license](web/tracking/mediapipe/LICENSE.txt)
-- Jersey 10, Press Start 2P and Space Grotesk under the [SIL Open Font License](web/assets/fonts)
-- [Original background artwork](ART.md) and cached vector artwork for the boxers
+- Anton and Space Grotesk under the [SIL Open Font License](web/assets/fonts)
+- [Original 3D models and arena](ART.md) built with [Three.js](web/game/three-LICENSE.txt)

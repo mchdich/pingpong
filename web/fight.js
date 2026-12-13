@@ -2,8 +2,6 @@ import { Ring } from './game/ring.js'
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const $ = id => document.getElementById(id)
-const background = new Image()
-background.src = '/assets/ring.webp'
 
 function flash(node, text) {
   node.textContent = text
@@ -42,8 +40,9 @@ export class Fight {
     this.budget = budget
     this.setLite = setLite
     this.sound = sound
-    this.ring = new Ring($('ring'), background)
+    this.ring = new Ring($('ring'))
     this.frame = this.frame.bind(this)
+    this.mirror(false)
   }
 
   stop() {
@@ -55,7 +54,7 @@ export class Fight {
     clearTimeout(this.incomingTimer)
     clearTimeout(this.powerTimer)
     this.phase = null
-    this.mirroring = false
+    this.mirroring = null
     this.remoteRig = null
     this.players = null
     $('arena').hidden = true
@@ -63,14 +62,12 @@ export class Fight {
   }
 
   mirror(enabled) {
-    if (this.phase || !!this.mirroring === enabled) return
+    if (this.phase || this.mirroring === enabled) return
     this.stop()
-    if (!enabled) return
-    this.mirroring = true
+    this.mirroring = enabled
     this.budget.reset()
     this.ring.reset()
-    document.body.classList.add('mirror')
-    $('arena').hidden = false
+    document.body.classList.toggle('mirror',enabled)
     this.raf = requestAnimationFrame(this.frame)
   }
 
@@ -120,7 +117,8 @@ export class Fight {
     this.budget.sample(now)
     if (density !== this.budget.density) this.setLite(this.budget.lite)
     if (this.mirroring) this.ring.drawMirror(now, this.localPose?.rig, this.localPose?.guard >= .62)
-    else this.ring.draw(now)
+    else if (this.phase) this.ring.draw(now)
+    else this.ring.lobby(now)
     this.raf = requestAnimationFrame(this.frame)
   }
 
@@ -187,6 +185,10 @@ export class Fight {
   impact({ by, hand, result, damage, power = .5, counter }) {
     const mine = by === this.you
     this.ring.impact(mine, hand, result, damage)
+    if (!mine && result !== 'dodge' && !reduceMotion.matches) {
+      $('shock').classList.toggle('block', result==='block')
+      $('shock').animate([{opacity: result==='block' ? .6 : .35 + power*.5},{opacity:0}], {duration:330})
+    }
     const heavy = power >= .75
     let sound = result
     if (result === 'hit') {

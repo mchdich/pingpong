@@ -7,7 +7,14 @@ import { FrameBudget } from './pacing.js'
 const $ = id => document.getElementById(id)
 const sound = new Sound()
 const budget = new FrameBudget(navigator)
-const fight = new Fight(sound, budget, setLite)
+let fight
+try {
+  fight = new Fight(sound, budget, setLite)
+} catch (error) {
+  $('graphics').hidden = false
+  $('room').hidden = true
+  throw error
+}
 const match = () => fight.phase === 'fight' || fight.phase === 'countdown'
 let code = new URL(location.href).searchParams.get('ring')
 let room, socket, retry, lastPong, disconnects = 0, lastPose = -Infinity
@@ -16,7 +23,7 @@ let practiceTimer, queued, queuedTimer, canStrike = 0, guardSince = 0, guardLatc
 const controls = new Controls(onMove, punch, statusChange)
 function setLite(value) {
   document.body.classList.toggle('lite', value)
-  controls.camera.lite = value
+  controls.camera.lite = value || fight.ring.software
   fight.ring.setLite(value, budget.density)
 }
 setLite(budget.lite)
@@ -63,16 +70,16 @@ function updateLobby() {
   $('invite').disabled = !room
   $('invite').querySelector('span').textContent = copy ? 'Link copied!' : 'Copy invite link'
   $('invite').querySelector('use').setAttribute('href', copy ? '#tick' : '#link')
-  $('invite').classList.toggle('gold', !selected)
+  $('invite').classList.toggle('primary', !selected)
   if (paired || blocked) $('manual').hidden = true
   $('camera').hidden = !!blocked || activeCamera || selected
-  $('camera').classList.toggle('gold', !!paired)
+  $('camera').classList.toggle('primary', !!paired)
   $('camera').querySelector('span').textContent = controls.status === 'error' ? 'Retry camera' : 'Enable camera'
   $('keyboard').hidden = !!blocked || selected
   $('ready').hidden = !!blocked || !selected
   $('ready').disabled = !room
   $('ready').querySelector('span').textContent = waiting ? 'Ready · Undo' : "I'm ready"
-  $('ready').classList.toggle('gold', !waiting)
+  $('ready').classList.toggle('primary', !waiting)
   $('change').hidden = !!blocked || !(activeCamera || selected)
   $('change').textContent = activeCamera && !selected ? 'Cancel camera' : 'Change controls'
   const cameraHint = activeCamera && !waiting ? 'Hold both fists by your cheeks to block and get ready. Faster punches hit harder.' : controls.instructions
@@ -151,6 +158,7 @@ setInterval(() => {
 
 function punch(hand, power = .5) {
   if (!fight.phase && controls.mode === 'cam' && controls.status === 'ready') {
+    fight.ring.punch(false,hand,300,0,0,power)
     $('practice').textContent = (hand === 'l' ? 'Jab ' : 'Cross ') + Math.round(power * 100) + '%'
     sound.play('swing')
     clearTimeout(practiceTimer)
@@ -325,13 +333,4 @@ document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement) icon('full', 'shrink', 'Exit fullscreen')
   else icon('full', 'expand', 'Fullscreen')
 })
-for (let i = 0; i < (budget.lite ? 8 : 36); i++) {
-  const spark = document.createElement('i')
-  const size = 2 + Math.floor(Math.random() * 4)
-  Object.assign(spark.style, {
-    width: size + 'px', height: size + 'px', left: Math.random() * 100 + '%',
-    animationDuration: (5 + 7 * Math.random()) + 's', animationDelay: -12 * Math.random() + 's'
-  })
-  $('embers').append(spark)
-}
 connect()

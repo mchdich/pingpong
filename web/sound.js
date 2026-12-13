@@ -32,13 +32,33 @@ export class Sound {
     if (this.ctx) this.out.gain.setTargetAtTime(value ? 0 : .29, this.ctx.currentTime, .008)
   }
 
-  play(name) {
+  play(name, pan = 0, power = .5, kind = 'straight') {
     const c = this.ctx
     if (!c || this.muted || c.state !== 'running') return
     const now = c.currentTime + .004
+    const force = Math.min(1, Math.max(name === 'power' ? .9 : name === 'heavy' ? .7 : 0, power))
+    const pitch = (.96 + Math.random() * .08) * (1.13 - force * .22)
+    const drive = .71 + .47 * force
+    const hook = kind === 'hook', lift = kind === 'uppercut'
+    const body = kind === 'body' || name === 'body'
+
+    // Pan the whole layered sound together. The glove starts out wide,
+    // passes the listener, then comes in towards contact at the centre.
+    let bus = this.out
+    if (pan && c.createStereoPanner) {
+      const side = Math.max(-.88, Math.min(.88, pan))
+      bus = c.createStereoPanner()
+      bus.connect(this.out)
+      bus.pan.setValueAtTime(side, now)
+      if (name === 'swing') {
+        bus.pan.linearRampToValueAtTime(side * (hook ? -.62 : .13), now + (hook ? .255 : .185))
+      } else if (name === 'dodge') {
+        bus.pan.linearRampToValueAtTime(-side, now + .18)
+      }
+    }
 
     // Sweep an oscillator or a band of noise through a short attack and decay.
-    const layer = (wave, from, to, level, length, delay = 0, attack = .002) => {
+    const layer = (wave, from, to, level, length, delay = 0, attack = .002, q = .8, sweep = 0) => {
       const start = now + delay, end = start + length
       const envelope = c.createGain()
       const a = envelope.gain
@@ -46,7 +66,7 @@ export class Sound {
       a.linearRampToValueAtTime(level, start + attack)
       a.exponentialRampToValueAtTime(level * .32, start + attack + (length - attack) * .34)
       a.exponentialRampToValueAtTime(.0001, end)
-      envelope.connect(this.out)
+      envelope.connect(bus)
 
       const noise = wave === 'noise'
       const source = noise ? c.createBufferSource() : c.createOscillator()
@@ -54,11 +74,11 @@ export class Sound {
       if (noise) {
         source.buffer = this.noise
         voice.type = 'bandpass'
-        voice.Q.value = .8
+        voice.Q.value = q
         source.connect(voice)
       } else source.type = wave
       voice.frequency.setValueAtTime(from, start)
-      voice.frequency.exponentialRampToValueAtTime(to, start + length * (noise ? .85 : .45))
+      voice.frequency.exponentialRampToValueAtTime(to, start + length * (sweep || (noise ? .85 : .45)))
       voice.connect(envelope)
       if (noise) source.start(start, Math.random() * .5)
       else source.start(start)
@@ -93,10 +113,18 @@ export class Sound {
           }
         }
         break
-      case 'swing':
-        layer('noise', 340, 1400, .63, .32, .012, .16)
-        layer('noise', 2100, 490, .32, .16, .15, .04)
+      case 'swing': {
+        // Cloth rustle, moving air, then the short whistle at peak speed.
+        // Uppercuts rise, hooks sweep wider, body shots stay low and dry.
+        const time = hook ? .154 : lift ? .143 : body ? .113 : .104
+        const crest = (lift ? 2550 : body ? 1070 : hook ? 1820 : 2130) * (.76 + .45 * force)
+        layer('noise', 950 * pitch, 310, .25 * drive, time * 1.21, 0, .018, .59)
+        layer('noise', 200 * pitch, crest, .73 * drive, time * 1.88, 0, time, 1.15, .59)
+        layer('noise', crest, lift ? 3390 : 420, .44 * drive, .13, time * .72, .029, 1.5)
+        layer('noise', 590, 132 * pitch, .65 * drive, .15, time * .81, .027, 1.27)
+        if (force > .58 || hook) layer('noise', 3750, 860, .19 * drive, .10, time, .009, .6)
         break
+      }
       case 'dodge':
         layer('noise', 3400, 480, .46, .24, 0, .05)
         layer('noise', 720, 180, .52, .215, .025, .04)
@@ -107,34 +135,51 @@ export class Sound {
         layer('sine', 1080, 1109, .24, .19, .052, .004)
         layer('sine', 2218, 2218, .064, .109, .055)
         break
-      case 'block':
-        // Glove clap, padded stop, then a softer rebound.
-        layer('noise', 2400, 620, .58, .078)
-        layer('triangle', 324, 210, .41, .108, .003)
-        layer('noise', 980, 360, .49, .125, .026)
-        layer('sine', 462, 518, .2, .128, .033)
-        break
-      case 'power': {
-        // A sharp snap followed by two staggered, descending impacts.
-        const pitch = .96 + Math.random() * .08
-        layer('noise', 5100, 1280, .75, .068, 0, .001)
-        layer('triangle', 510 * pitch, 139 * pitch, .48, .12)
-        layer('sine', 236 * pitch, 66 * pitch, .68, .27, .006)
-        layer('noise', 1860, 335, .76, .19, .052)
-        layer('triangle', 242 * pitch, 86 * pitch, .46, .21, .062)
-        layer('sine', 1240, 612, .12, .174, .066)
+      case 'block': {
+        // The cuff arrests the glove. Short, inharmonic resonances ring
+        // out of the metal behind it and stop as the guard pulls away.
+        layer('noise', 4680, 1170, .69 * drive, .054, 0, .001, .54)
+        layer('triangle', 398 * pitch, 121 * pitch, .37 * drive, .117, .002, .003, 0, .3)
+        layer('noise', 1250, 280, .63 * drive, .141, .012, .004, .72)
+        const note = 756 * pitch
+        layer('sine', note * 1.01, note, .21 * drive, .26 + .14 * force, .006)
+        layer('sine', note * 1.62, note * 1.61, .145 * drive, .285, .009)
+        layer('sine', note * 2.72, note * 2.7, .11 * drive, .175, .003)
+        layer('sine', note * 4.21, note * 4.2, .062 * drive, .084, .005)
+        layer('noise', 740, 210, .38 * drive, .095, .059, .005, .68)
         break
       }
+      case 'body': {
+        // A hollow double thump through the chest plate. Keep a second
+        // octave for laptop speakers that roll off the low fundamental.
+        layer('noise', 2240, 510, .68 * drive, .066, 0, .001, .6)
+        layer('sine', 157 * pitch, 52 * pitch, .71 * drive, .31, .001, .003, 0, .17)
+        layer('triangle', 321 * pitch, 123 * pitch, .35 * drive, .137, .005, .003, 0, .27)
+        layer('noise', 647 * pitch, 160, .87 * drive, .23, .009, .004, .68)
+        layer('sine', 153 * pitch, 83 * pitch, .27 * drive, .173, .056, .007, 0, .26)
+        layer('noise', 936 * pitch, 285, .55 * drive, .252, .057, .013, .84)
+        break
+      }
+      case 'power':
       case 'hit':
       case 'heavy':
       case 'hurt': {
-        const heavy = name !== 'hit', hurt = name === 'hurt'
-        const pitch = (hurt ? .69 : heavy ? .83 : 1) * (.96 + Math.random() * .08)
-        layer('sine', 204 * pitch, 65 * pitch, heavy ? .79 : .59, heavy ? .32 : .2)
-        layer('triangle', 406 * pitch, 104 * pitch, .27, .117, .006)
-        layer('noise', hurt ? 1450 : 4200, 840, heavy ? .84 : .65, .083, 0, .001)
-        layer('noise', 990 * pitch, 270, .64, .14, .014)
-        if (heavy) layer('noise', 1720 * pitch, 340, .51, .15, .037)
+        const hurt = name === 'hurt'
+        const tone = pitch * (hurt ? .82 : lift ? .92 : hook ? .94 : 1)
+        // Sharp leather slap followed by the lower, heavier compression.
+        layer('noise', (hurt ? 1990 : 5000) * pitch, 890, .77 * drive, .061, 0, .001, .55)
+        layer('triangle', 436 * tone, 146 * tone, .34 * drive, .106, .002, .002, 0, .24)
+        layer('sine', 218 * tone, 74 * tone, .63 * drive, .174 + force * .115, .005, .003, 0, .21)
+        layer('noise', 1340 * pitch, 282, .84 * drive, .138, .008, .003, .71)
+        layer('noise', 760 * tone, 168, .54 * drive, .18, .018, .011, .67)
+        if (force >= .65 || hurt) {
+          layer('triangle', 247 * tone, 99 * tone, .29 * drive, .17, .037, .004, 0, .32)
+          layer('noise', 1860 * tone, 356, .5 * drive, .214, .047, .006, .82)
+        }
+        if (name === 'power') {
+          layer('noise', 3270, 1460, .37, .064, .019, .001, .64)
+          layer('sine', 615 * tone, 489 * tone, .096, .143, .027)
+        }
         break
       }
       case 'join': chime([523, 784, 1047], .068, .23); break

@@ -1,4 +1,6 @@
 import * as T from './three.js'
+import { Effects } from './effects.js'
+import { reverse, duration } from './physics.js'
 import { makeArena } from './arena.js'
 import { makeBoxer } from './boxer.js'
 import { makeGlove } from './glove.js'
@@ -9,7 +11,7 @@ import { Fighter, opponentPose, viewPose, firstPerson, clamp } from './kinematic
 const { sin, cos, round, max, min, PI } = Math
 const sides = [-1,1]
 const flashPosition = new T.Vector3()
-const axis = new T.Vector3(0,1,0)
+const movement = new T.Vector3()
 const stroke = new T.Vector3()
 function glowTexture() {
   const image=document.createElement('canvas')
@@ -79,63 +81,6 @@ function sleeve(parent,limb) {
   return unit
 }
 
-// Two reusable particle pools let simultaneous impacts resolve independently.
-class Sparks {
-  constructor(scene,texture) {
-    this.cloud = new T.InstancedMesh(new T.BoxGeometry(.004,1,.004),
-      new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}),46)
-    this.node = new T.Object3D()
-    this.cloud.frustumCulled=false
-    this.cloud.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    this.flash=glow(texture,0,0,0,.86)
-    this.flare=glow(texture,0,0,0,1.43,.098)
-    this.flash.visible=this.flare.visible=this.cloud.visible=false
-    scene.add(this.cloud,this.flash,this.flare)
-    this.paths=Array.from({length:this.cloud.count},(_,n)=>{
-      const a=n*2.39996
-      return new T.Vector3(cos(a),sin(a),Math.random()*.55-.22).multiplyScalar(.36+Math.random()*1.3)
-    })
-  }
-
-  start(position,hit,lite) {
-    this.event=hit
-    const color=hit.block ? 0x3ae6ff : 0xff992f
-    this.flash.position.copy(position)
-    this.flare.position.copy(position)
-    this.flash.material.color.setHex(color)
-    this.flare.material.color.setHex(color)
-    this.cloud.material.color.setHex(hit.block ? 0xa5fcff : 0xffda89)
-    this.cloud.count=lite?15:hit.force>.95?46:31
-    this.cloud.visible=this.flash.visible=this.flare.visible=true
-  }
-
-  draw(now) {
-    if(!this.event) return
-    const t=clamp((now-this.event.start)/390)
-    if(t>=1){
-      this.cloud.visible=this.flash.visible=this.flare.visible=false
-      this.event=null
-      return
-    }
-    this.flash.material.opacity=max(0,1-t*3.15)
-    this.flare.material.opacity=max(0,1-t*4)
-    const size=(1-t)**2
-    for(let i=0;i<this.cloud.count;i++){
-      const v=this.paths[i]
-      const m=this.node
-      m.position.copy(this.flash.position).addScaledVector(v,(.055+t*.45)*this.event.force)
-      m.position.y-=t*t*.29
-      stroke.copy(v)
-      stroke.y-=t*.88
-      m.quaternion.setFromUnitVectors(axis,stroke.normalize())
-      m.scale.set(size,.079*size*this.event.force,size)
-      m.updateMatrix()
-      this.cloud.setMatrixAt(i,m.matrix)
-    }
-    this.cloud.instanceMatrix.needsUpdate=true
-  }
-}
-
 export class Ring {
   constructor(canvas) {
     this.canvas=canvas
@@ -165,7 +110,7 @@ export class Ring {
     this.visor.material.opacity=.42
     model.head.add(this.visor)
     const arms=this.arms=new T.Group()
-    camera.add(arms)
+    scene.add(arms)
     this.hands=sides.map(side=>{
       const glove=hand(side,false,glowMap,this.lite)
       glove.cap=new T.Mesh(new T.SphereGeometry(.094,20,12),
@@ -176,7 +121,7 @@ export class Ring {
       return glove
     })
     if(this.software) simplify(model.root,arms)
-    this.sparks=[new Sparks(scene,glowMap),new Sparks(scene,glowMap)]
+    this.effects=new Effects(scene,glowMap)
     const shadow=this.shadow=new T.Mesh(new T.PlaneGeometry(1.85,1.34),new T.MeshBasicMaterial({
       color:0x010208,transparent:true,map:glowMap,depthWrite:false,opacity:.95
     }))
@@ -206,7 +151,9 @@ export class Ring {
     this.opponent=new Fighter()
     this.last=null
     this.mode=''
-    for(const pool of this.sparks) pool.draw(Infinity)
+    this.entered=null
+    this.nextSwing=0
+    this.effects.reset()
   }
 
   setLite(lite,density) {
@@ -220,28 +167,39 @@ export class Ring {
     this.opponent.target=opponent
   }
 
-  punch(mine,hand,delay,x,y,power) {
+  punch(mine,hand,delay,power,kind) {
     const fighter=mine?this.me:this.opponent
-    fighter.strike(hand,delay,x,y,power,performance.now())
+    fighter.strike(hand,delay,power,kind,performance.now())
   }
 
-  impact(mine,hand,result,damage) {
-    if(result==='dodge') return
+  impact(mine,{hand,result,damage,power,kind,zone,point,direction,elapsed}) {
+    if(result!=='block' && result!=='hit') return
+    const now=performance.now()
     const victim=mine?this.opponent:this.me
-    const shot=(mine?this.me:this.opponent).shot
+    const striker=mine?this.me:this.opponent
     const block=result==='block'
-    const side=(hand==='l' ? 1 : -1)*(mine?1:-1)
-    const force=block ? .6 : clamp(.46+(shot?.power||0)*.54+damage/60,.48,1.32)
-    const hit=victim.hit={block,side,force,start:performance.now()}
-    if(mine){
-      this.model.head.getWorldPosition(flashPosition)
-      flashPosition.x+=side*.047
-      flashPosition.z+=block ? .41 : .21
-      if(block) flashPosition.y-=.07
-    } else {
-      flashPosition.set(-side*.086,-.032,-.35).applyMatrix4(this.camera.matrixWorld)
+    striker.contact(hand,now,block,elapsed)
+    flashPosition.fromArray(mine?point:reverse(point))
+    stroke.fromArray(mine?direction:reverse(direction))
+    const side=(hand==='l'?1:-1)*(mine?1:-1)
+    const force=block?.43+.44*power:clamp(.32+power*.56+damage/36,.42,1.4)
+    const twist=clamp(stroke.x*.89+side*(kind==='hook'?.64:.31),-1.32,1.32)
+    const lift=kind==='uppercut'?.93:clamp(stroke.y,0,.68)
+    victim.hit={block,body:zone==='body',side:twist,lift,force,start:now}
+    this.effects.impact(flashPosition,stroke,power,block,mine,now)
+  }
+
+  trace(now) {
+    for(let i=this.arms.visible?0:2;i<4;i++){
+      const mine=i<2
+      const slot=i%2
+      const f=mine?this.me:this.opponent
+      const hand=(mine?this.hands:this.model.gloves)[slot]
+      // The blue corner faces us, reversing the hand order on screen.
+      const shot=f.shots[(mine?slot:1-slot)?'r':'l']
+      hand.root.getWorldPosition(movement)
+      this.effects.track(i,movement,now,shot?.power||0,!!shot && shot.t<1.06 && !shot.stop)
     }
-    this.sparks[mine?0:1].start(flashPosition,hit,this.lite)
   }
 
   begin(now,mode) {
@@ -268,14 +226,16 @@ export class Ring {
   render(now) {
     this.stage(now*.001,this.lite)
     this.shadow.position.x=this.model.hips.position.x*.5
+    this.shadow.position.z=-.65-.92*this.opponent.ko
+    this.shadow.scale.y=1+1.38*this.opponent.ko
     this.visor.material.opacity=.38+this.opponent.impact*.4
-    for(const pool of this.sparks) pool.draw(now)
+    this.effects.draw(now,this.lite,this.reduced)
     this.renderer.render(this.scene,this.camera)
   }
 
   lobby(now) {
-    if(this.mode==='lobby' && now-this.last<(this.lite ? 47 : 31)) return
-    this.begin(now,'lobby')
+    if(this.mode==='lobby' && now-this.last<(this.lite ? 31 : 15)) return
+    const dt=this.begin(now,'lobby')
     const {camera,model}=this
     const t=this.reduced ? 1 : now*.001
     const portrait=camera.aspect<=1
@@ -289,7 +249,25 @@ export class Ring {
     camera.projectionMatrix.elements[8]=portrait ? 0 : -clamp(.47*camera.aspect/1.65,.35,.52)
     camera.projectionMatrix.elements[9]=portrait ? -.32 : 0
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    // Show the same continuous movement and depth before the camera
+    // starts. Keep the boxer still for players who reduce motion.
+    if(!this.reduced) {
+      this.entered ??= now
+      const beat=(now-this.entered)%6900
+      if(this.nextSwing>=3 && beat<800) this.nextSwing=0
+      if(this.nextSwing<3 && beat>=[1230,1690,4670][this.nextSwing]) {
+        const hand=this.nextSwing===1?'l':'r'
+        const kind=this.nextSwing===2?'hook':'straight'
+        const delay=duration(hand,kind)
+        this.opponent.strike(hand,delay*1.36,.52,kind,now)
+        this.nextSwing++
+      }
+      const slip=sin(PI*clamp((beat-3600)/1060))
+      this.opponent.target={x:.34*slip+.066*sin(t*2.2),y:.34*slip}
+      this.opponent.advance(now,dt,false)
+    }
     opponentPose(model,this.opponent,t,false,true)
+    if(!this.reduced) this.trace(now)
     this.render(now)
   }
 
@@ -314,10 +292,11 @@ export class Ring {
     me.advance(now,dt,true)
     opponent.advance(now,dt,false)
     const t=now*.001
-    const shake=this.reduced?0:me.impact*.022+me.block*.008+opponent.impact*.004
-    viewPose(camera,me,t,camera.aspect,shake)
-    opponentPose(this.model,opponent,t)
-    firstPerson(this.hands,me,t,camera.aspect)
+    const shake=this.reduced?0:me.impact*.014+me.block*.007+opponent.impact*.007
+    viewPose(camera,me,t,camera.aspect,shake,this.reduced,opponent.ko)
+    opponentPose(this.model,opponent,t,false,false,me)
+    firstPerson(this.hands,me,t,opponent)
+    this.trace(now)
     this.render(now)
   }
 }

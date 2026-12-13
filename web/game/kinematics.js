@@ -1,4 +1,5 @@
 import * as T from './three.js'
+import { face, shoulders, corner, glove, phase, cushion } from './physics.js'
 
 const { sin, cos, max, min, exp, PI } = Math
 export const clamp = (t, lo=0, hi=1) => min(hi,max(lo,t))
@@ -16,54 +17,90 @@ export class Fighter {
   y = 0
   ko = 0
   guard = 0
-  recoil = 0
   impact = 0
   block = 0
+  recoil = 0
+  heave = 0
+  lift = 0
+  fold = 0
   reach = 0
-  pull = 0
+  turn = 0
+  dip = 0
+  shots = {l:null, r:null}
 
-  strike(hand, delay, aimX, aimY, power, now) {
-    this.shot = { hand, delay, aimX, aimY, power, start:now, t:0 }
+  strike(hand, delay, power, kind, now) {
+    this.shots[hand] = { hand, delay, power, kind, start:now, t:0, elapsed:0 }
+  }
+
+  contact(hand,now,block,elapsed) {
+    const s=this.shots[hand]
+    if(!s) return
+    s.stop=now
+    s.block=block
+    s.at=clamp(elapsed??(now-s.start),0,s.delay)
   }
 
   advance(time,dt,local) {
     const p = this.target
     const next = p.rig || (p.camera ? this.rig || rest : null)
-    // The same joint stream powers the mirror, the first-person hands and
-    // the other player's avatar. Keep the interpolation independent of FPS.
     if (!next) this.rig = null
     else if (!this.rig) this.rig = Float32Array.from(next)
     else {
-      const k = 1-exp(-dt/(local ? 18 : 32))
+      const k = 1-exp(-dt/(local ? 13 : 23))
       for (let i=0; i<16; ++i) this.rig[i] += k*(next[i]-this.rig[i])
     }
-    const k = 1-exp(-dt/(local ? 35 : 52))
+    const k = 1-exp(-dt/(local ? 29 : 43))
     this.x = mix(this.x,p.x||0,k)
     this.y = mix(this.y,p.y||0,k)
     this.guard = mix(this.guard,p.guard||0,k)
     if (p.hp===0) this.fall ??= time
-    this.ko = this.fall == null ? 0 : smooth((time-this.fall-80)/670)
-    const hit = this.hit
-    if (hit) {
-      const t=clamp((time-hit.start)/390)
-      const a=hit.force * (1-t)**2
-      this.recoil = hit.block ? 0 : a * hit.side
-      this.impact = hit.block ? 0 : a
-      this.block = hit.block ? a : 0
+    this.ko = this.fall == null ? 0 : smooth((time-this.fall-65)/805)
+    const h=this.hit
+    if (h) {
+      // Helmet snaps first, heavier torso follows, then both spring back.
+      const age=max(0,time-h.start)
+      const t=clamp(age/490)
+      const load=smooth(age/53)*(1-smooth((age-62)/289))
+      const returnSwing=.14*sin(PI*clamp((age-280)/210))
+      const kick=h.force*(load-returnSwing)
+      this.impact=h.block?0:h.force*load
+      this.block=h.block?kick:0
+      this.recoil=h.block?0:kick*h.side
+      this.heave=h.force*smooth(age/105)*(1-smooth((age-121)/346))*(h.block?.29:1)
+      this.fold=h.body?this.heave:0
+      this.lift=h.lift*kick
       if(t===1) this.hit=null
     }
-    const s = this.shot
-    this.reach = this.pull = 0
-    if (s) {
-      const age = max(0,time-s.start)
-      s.t = age/s.delay
-      // A synthetic wind-up and arc are only used for keyboard controls.
-      if (!next) {
-        const load = local ? .22 : .44
-        this.pull = smooth(s.t/load*1.4)*(1-smooth((s.t-load)/.36))
-        this.reach = smooth((s.t-load)/(1-load))*(1-smooth((age-s.delay-20)/180))
+    this.turn=this.reach=this.dip=0
+    for(let i=0;i<2;i++){
+      const hand=i?'r':'l', s=this.shots[hand]
+      const side=i?1:-1
+      if(next) {
+        const extension=this.rig[i?13:8]
+        this.turn+=side*extension
+        this.reach=max(this.reach,extension)
       }
-      if (age>s.delay+210) this.shot=null
+      if(!s) continue
+      const age=max(0,time-s.start)
+      s.t=age/s.delay
+      s.elapsed=age
+      if(!next) {
+        // Rebound from the first point of contact. A covered shot stops
+        // short. A clean hit drives the glove a little farther through.
+        if(s.stop!=null) {
+          const elapsed=max(0,time-s.stop)
+          const finish=min(s.delay,s.at+(s.block?2:34))
+          s.elapsed=mix(s.at,finish,smooth(elapsed/68))
+          s.release=smooth((elapsed-58)/204)
+        }
+        const {reach,pull}=phase(s,s.elapsed)
+        s.reach=reach*(1-(s.release||0))
+        s.pull=s.stop==null?pull:0
+        this.turn+=side*(s.reach*(s.kind==='hook'?1.26:1)-.52*s.pull)
+        this.reach=max(this.reach,s.reach)
+        this.dip=max(this.dip,(s.kind==='uppercut'?.09:s.kind==='body'?.065:.025)*s.pull)
+      }
+      if(age>s.delay+215 || (s.stop!=null && time-s.stop>275)) this.shots[hand]=null
     }
   }
 }
@@ -83,7 +120,8 @@ const ember = new T.Color(0xfc1428), warm = new T.Color(0xffc343), cool = new T.
 function gloveLight(glove,f,shot,enemy) {
   const pulse = shot && shot.t < .89 && enemy
   const power = shot && shot.power>=.75 && shot.t<1.12
-  const block = f.target.guard>=.62 || f.block>.06
+  const extended = f.rig && (f.rig[8]>=.68 || f.rig[13]>=.68)
+  const block = (f.target.guard>=.62 && !extended) || f.block>.06
   const shade = block ? cyan : power ? warm : pulse ? hot : enemy ? cool : ember
   const intensity = block ? 3 + 5*f.block : pulse ? 4+2*sin(shot.t*17) : power ? 3 : .65
   const m = glove.light
@@ -100,43 +138,57 @@ function gloveLight(glove,f,shot,enemy) {
   }
 }
 
-function orientGlove(g,end,side,reach,local) {
+function orientGlove(g,end,side,reach,local,shot) {
   direction.subVectors(g.position,end).normalize()
-  // A bent wrist keeps the knuckles high while the forearm turns over.
-  direction.lerp(up, (local ? .41 : .32)*(1-reach)).normalize()
+  // Align the cuff with the forearm. Turn over for a hook, palm in on a rise.
+  direction.lerp(up, (local ? .39 : .32)*(1-reach)).normalize()
   g.quaternion.setFromUnitVectors(up,direction)
-  g.rotateY(side*(local ? -.62 : .39)*(1-reach*.58))
-  g.rotateZ(side*reach*(local ? -.45 : .38))
+  const twist=shot?.kind==='uppercut'?-.92:shot?.kind==='hook'?.84:.33
+  g.rotateY(side*(local?-1:1)*(.53*(1-reach)+twist*reach))
+  g.rotateZ(side*reach*(local ? -.32 : .33))
+}
+
+function knucklePosition(f,hand,s,other) {
+  const pos=glove(f,hand,s,s?.elapsed)
+  if(s?.release && !f.rig) {
+    const rest=glove(f,hand)
+    for(let i=0;i<3;i++) pos[i]=mix(pos[i],rest[i],s.release)
+    pos[1]-=.044*sin(PI*s.release)
+  }
+  if(other && (f.rig || s)) pos[2]=cushion(pos,other)
+  return pos
 }
 
 // In the mirror sign=1. Across the ring the opponent faces the player,
 // so the camera's left and right swap, even when the wrists are crossed.
-export function opponentPose(model,f,clock,mirror=false,showcase=false) {
+export function opponentPose(model,f,clock,mirror=false,showcase=false,other=null) {
   const {root,head,neck,torso,hips,upper,fore,legs,gloves} = model
-  const r=f.rig, s=f.shot, sign=mirror?1:-1
-  const turn = s ? (s.hand==='l' ? -sign : sign) : 0
-  const breathe = sin(clock*3.3), bob = sin(clock*5.2)
-  const sway = .025*sin(clock*2.3)
-  const drive = f.reach, recoil=f.recoil
-  const x = r ? r[0]*sign*.47 : sway-f.x*.31+turn*(.05*f.pull-.052*drive)+recoil*.072
-  const y = r ? 1.72-r[1]*.47 : 1.72+bob*.012+breathe*.009-f.y*.29+.026*f.impact
-  const z = .064 + (r ? 0 : .108*drive-.07*f.impact+.016*breathe)
-  const roll = r ? clamp(-sign*r[2],-.9,.9) : sway - recoil*.24 + f.x*.11
-  const cx = r ? x+clamp(r[3]*sign*.47-x,-.095,.095) : x*.78
-  const cy = r ? y+clamp((r[1]-r[4])*.47,-.28,-.16) : y-.218+f.y*.046
-  const cz = r ? 0 : .085*drive-.05*f.impact
-  const lean = r ? clamp(-sign*r[5],-.72,.72) : -cx*.55 - .07*recoil
-  const yaw = r ? clamp((r[8]-r[13])*sign*.51,-.52,.52) :
-    (showcase ? .35 : .175)+.085*breathe+turn*(f.pull*.18-drive*.73)
-  root.position.set(0,-.84*f.ko, -.65-.64*f.ko)
-  root.rotation.set(-f.ko*.76,0,.37*f.ko)
+  const r=f.rig, sign=mirror?1:-1
+  const breathe=sin(clock*3.3), bob=sin(clock*5.2)
+  const sway=r?0:.022*sin(clock*2.3)
+  const drive=f.reach, recoil=f.recoil, heave=f.heave
+  const turn=sign*f.turn
+  const [hx,hy]=face(f),[bx,by]=shoulders(f)
+  const x=hx*sign+sway+.137*recoil-(r?0:.053*turn)
+  const y=hy+(r?0:bob*.012+breathe*.009-f.dip)+.029*f.impact+.087*f.lift-.153*f.fold
+  const z=.064+(r?0:.095*drive+.016*breathe)-.153*heave-.08*f.impact+.135*f.fold
+  const roll=(r?clamp(-sign*r[2],-.9,.9):sway+f.x*.15)-recoil*.38
+  const cx=bx*sign+sway*.77+.072*recoil
+  const cy=by+(r?0:bob*.012-f.dip)+.032*f.lift-.074*f.fold
+  const cz=.099*drive-.144*heave
+  const lean=(r?clamp(-sign*r[5],-.72,.72):-cx*.67)-.172*recoil+.1*turn
+  const yaw=((r?0:(showcase?.35:.13)+.074*breathe)-.71*turn+.36*recoil)*(1-f.ko)
+  // Roll backward from the feet, release the arms and settle on the mat.
+  root.position.set(0,.139*f.ko, -corner-.12*f.ko)
+  root.rotation.set(-f.ko*1.569,0,.19*f.ko,'XZY')
   head.position.set(x,y,z)
-  head.rotation.set(.035-.19*f.impact+.014*breathe, showcase ? -.29+.055*breathe : -.36*x, roll,'ZXY')
+  head.rotation.set(.073-.39*f.impact-.37*f.lift+.86*f.fold+.015*breathe,
+    showcase?-.29+.055*breathe:-.49*x+.73*recoil-.105*turn, roll,'ZXY')
   torso.position.set(cx,cy,cz)
-  torso.rotation.set((r ? 0 : .04+f.y*.22+.09*drive)-.08*f.impact,yaw,lean,'ZXY')
+  torso.rotation.set((r?0:.081+f.y*.25+.123*drive)-.18*heave+.55*f.fold,yaw,lean,'ZXY')
   neck.position.set(0,0,-.015).applyQuaternion(torso.quaternion).add(torso.position)
   direction.set(0,-.05,-.015).applyQuaternion(head.quaternion).add(head.position).sub(neck.position)
-  neck.scale.y = direction.length()/.20
+  neck.scale.y=direction.length()/.20
   neck.quaternion.setFromUnitVectors(up,direction.normalize())
   hips.position.set(0,-.423,0).applyQuaternion(torso.quaternion).add(torso.position)
   hips.rotation.set(0,yaw*.56,lean*.56)
@@ -144,85 +196,93 @@ export function opponentPose(model,f,clock,mirror=false,showcase=false) {
     const side=i?1:-1
     const source=sign>0 ? i : 1-i
     const j=source?11:6
+    const hand=source?'r':'l'
     const g=gloves[i].root
-    const strike = side===turn ? s : null
-    const extension = r ? r[j+2] : strike ? drive : 0
-    const coil = strike ? f.pull : 0
-    const guard = f.guard
+    const s=f.shots[hand]
+    const coil=s?.pull||0
+    const guard=f.guard
     shoulder.set(side*.295,.01,0).applyQuaternion(torso.quaternion).add(torso.position)
+    const [gx,gy,gz]=knucklePosition(f,hand,s,other)
+    const extension=min(r?r[j+2]:s?.reach||0,clamp((.219-gz)/.625))
+    const loose=1-extension
+    const idle=r?0:loose
+    g.position.set(gx*sign+sway*idle,gy+(.019*breathe-.011*side)*idle,corner-gz)
+    if(showcase) {
+      g.position.x-=side*.047*loose
+      g.position.y+=(.095+side*.055)*loose
+      g.position.z-=(.123+side*.068)*loose
+    }
+    g.position.x+=side*(.131*heave+.029*f.block)*loose
+    g.position.y-=(.117*heave+.41*f.ko)*loose
+    g.position.z-=(.195*heave+.081*f.block)*loose
     if (r) {
-      // The detector supplies positions projected on a single image. Back
-      // project the hand along its camera ray as it approaches the lens.
-      const foreshorten = 1-extension*.54
-      g.position.set(x + ((sign*r[j]-sign*r[0])*.47)*foreshorten,
-        y-(r[j+1]-r[1])*.47*foreshorten, .293+.585*extension)
-      const ex = r[j+3]*sign*.47, ey = 1.72-r[j+4]*.47
-      const dz = Math.sqrt(max(.002,.33**2-(ex-shoulder.x)**2-(ey-shoulder.y)**2))
+      const ex=r[j+3]*sign*.47, ey=1.72-r[j+4]*.47
+      const dz=Math.sqrt(max(.002,.33**2-(ex-shoulder.x)**2-(ey-shoulder.y)**2))
       elbow.set(ex,ey,shoulder.z+mix(dz,.31,extension))
     } else {
-      const stance = showcase ? .236 : .248
-      const hx = cx + side*(mix(stance,.131,guard)+.042*coil+.035*f.block)
-      const hy = y - mix(showcase ? .139 : .186,.052,guard)+side*(showcase ? .026 : -.028)+.018*breathe-.04*f.impact
-      const hz = .32-(showcase ? .084 : .04)*side-.075*coil+.018*bob-.026*guard
-      g.position.set(mix(hx,(strike?.aimX||0)*.315+side*.026,extension),
-        mix(hy+.06*coil,1.68-(strike?.aimY||0)*.285,extension)+sin(extension*PI)*.05,
-        mix(hz,.9,extension))
-      elbow.set(mix(shoulder.x+side*(.054+.055*coil),g.position.x*.68+side*.08,extension),
-        mix(shoulder.y-.302+.059*guard,g.position.y-.055,extension),
-        mix(shoulder.z+.136,.529,extension))
+      const arc=s?.kind==='hook'?sin(PI*extension):0
+      elbow.set(mix(shoulder.x+side*(.054+.075*coil),g.position.x*.62+side*.11,extension)+side*.157*arc,
+        mix(shoulder.y-.303+.061*guard,g.position.y-.075,extension)+.145*arc,
+        mix(shoulder.z+.156,.528,extension))
     }
-    orientGlove(g,elbow,side,extension,false)
+    if(f.ko) {
+      const relax=smooth(f.ko)
+      elbow.lerp(direction.set(cx+side*.57,cy-.14,-.026),relax)
+      g.position.lerp(direction.set(cx+side*.78,cy-.51,.013),relax)
+    }
+    orientGlove(g,elbow,side,extension,false,s)
     wrist.set(0,-.18,0).applyQuaternion(g.quaternion).add(g.position)
     bone(upper[i],shoulder,elbow,.33)
     bone(fore[i],elbow,wrist,.29)
-    gloveLight(gloves[i],f,strike,true)
+    gloveLight(gloves[i],f,s,true)
     shoulder.set(side*.112,-.136,0).applyQuaternion(hips.quaternion).add(hips.position)
-    elbow.set(side*.247+hips.position.x*.22,0,side*.21)
+    elbow.set(side*(.247+.093*f.ko)+hips.position.x*.22,0,mix(side*.21,-.049,f.ko))
     bone(legs[i],shoulder,elbow,.92)
   }
 }
 
-export function viewPose(camera,f,clock,aspect,shake) {
-  const r=f.rig
-  const x = r ? r[0]*.47 : f.x*.315+.011*sin(clock*2.5)
-  const y = r ? 1.68-r[1]*.47 : 1.68-f.y*.285+.008*cos(clock*3.4)
-  const lean = r ? -r[2]*.49 : -f.x*.062
-  camera.position.set(x+shake*sin(clock*92),y+shake*cos(clock*108)-.74*f.ko,
-    .63+.32*f.ko+(aspect<1 ? (1-aspect)*.5 : 0))
-  camera.rotation.set(-.15+f.ko*.95+shake*.52,-f.recoil*.023,lean+f.ko*.61+shake*sin(clock*75),'YXZ')
+export function viewPose(camera,f,clock,aspect,shake,reduced=false,follow=0) {
+  const r=f.rig, [hx,hy]=face(f)
+  const lean=r?-r[2]*.49:-f.x*.096
+  const movement=reduced?0:1
+  const x=hx+(r?0:.011*sin(clock*2.5)-.039*f.turn*movement)
+  const y=hy-.035+(r?0:.008*cos(clock*3.4)-f.dip*.61)
+  camera.position.set(x+shake*sin(clock*92)+.052*f.recoil*movement,
+    y+shake*cos(clock*108)-1.35*f.ko-.05*f.fold*movement,
+    .715+.31*f.ko+max(0,1-aspect)*.53+(.106*f.heave-.084*f.reach)*movement)
+  // Look slightly back into the ring from a deep slip or duck.
+  const duck=clamp((1.63-hy)/.3)
+  camera.rotation.set(-.164+.144*duck+f.ko*.95-follow*.55+shake*.68+movement*(.075*f.impact-.34*f.fold),
+    hx*.36-.04*f.recoil*movement,lean+f.ko*.61+shake*sin(clock*75)+movement*(.041*f.turn+.102*f.recoil),'YXZ')
 }
 
-// The near hands and elbows are expressed relative to the player's head.
-// Keep each sample live through power hits, guarding and punch recovery.
-export function firstPerson(hands,f,clock,aspect) {
-  const r=f.rig, s=f.shot
-  const span=clamp(aspect*.68,.48,1)
+// All four gloves and both hit volumes now share one world space. Head
+// motion moves the lens independently of the hands, including on impact.
+export function firstPerson(hands,f,clock,other=null) {
+  const r=f.rig, [hx,hy]=face(f)
   for(let i=0;i<2;i++) {
     const side=i?1:-1, j=i?11:6
     const hand=hands[i], g=hand.root
-    const strike=s && s.hand===(i?'r':'l') ? s : null
-    const reach = r ? r[j+2] : strike ? f.reach : 0
+    const name=i?'r':'l', s=f.shots[name]
+    const [x,y,z]=knucklePosition(f,name,s,other)
+    const reach=min(r?r[j+2]:s?.reach||0,clamp((.219-z)/.625))
+    g.position.set(x,y-1.48*f.ko,z+.064*f.block)
     if (r) {
-      const d=.48+.44*reach
-      g.position.set((r[j]-r[0])*.47*span,-.022-(r[j+1]-r[1])*.4-f.ko*.48,-d)
-      elbow.set((r[j+3]-r[0])*.52*span,-.015-(r[j+4]-r[1])*.45-f.ko*.48,-.172-.3*reach)
+      elbow.set(r[j+3]*.47,1.72-r[j+4]*.47-1.48*f.ko,.475-.35*reach)
     } else {
-      const guard=f.guard
-      const wind = strike ? f.pull : 0
-      const shift = (strike?.aimX||0)*-.31-f.x*.315
-      const dx = side*(mix(.307,.132,guard)+.031*wind+.018*f.block)*span
-      const dy = mix(-.161,-.049,guard)-.025*wind+.01*side+.012*sin(clock*4+side)-.054*f.impact
-      g.position.set(mix(dx,shift+side*.022,reach),mix(dy,.166+((strike?.aimY||0)-f.y)*-.28,reach)-f.ko*.48,
-        -.45+.049*wind-.5*reach)
-      elbow.set(mix(side*.346*span,shift*.57+side*.175,reach),mix(-.425,-.137,reach)-f.ko*.48,-.108-.396*reach)
+      const arc=s?.kind==='hook'?sin(PI*reach):0
+      g.position.y+=(.013*sin(clock*4+side)-.071*f.impact)*(1-reach)
+      elbow.set(mix(hx+side*.346,x*.56+side*.154,reach)+side*.177*arc,
+        mix(hy-.49,g.position.y-.101,reach)+.116*arc-1.48*f.ko,
+        mix(.572,.091,reach))
     }
-    orientGlove(g,elbow,side,reach,true)
+    orientGlove(g,elbow,side,reach,true,s)
     wrist.set(0,-.185,0).applyQuaternion(g.quaternion).add(g.position)
     bone(hand.fore,elbow,wrist,.29)
     hand.fore.rotateY(-side*1.36)
     hand.cap.position.copy(elbow)
-    shoulder.set(side*.28,-.5,.24)
+    shoulder.set(hx+side*.28,hy-.295-1.48*f.ko,.785-.263*reach)
     bone(hand.upper,shoulder,elbow,.33)
-    gloveLight(hand,f,strike,false)
+    gloveLight(hand,f,s,false)
   }
 }

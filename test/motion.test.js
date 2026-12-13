@@ -2,28 +2,31 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Camera } from '../web/tracking/camera.js';
 import { Motion } from '../web/tracking/motion.js';
+import { glove, sweep } from '../web/game/physics.js';
 
 // Build a pose in shoulder widths. Positive X is to the player's right,
 // which maps to decreasing raw camera X. Depth is relative to the shoulder.
 function setup({ width = 0.24, aspect = 4 / 3, step = 40 } = {}) {
-  const punches = [], powers = [], statuses = [];
+  const punches = [], powers = [], kinds = [], triggered = [], statuses = [];
   let pose, time = 0;
   const motion = new Motion({
     onPose: value => { pose = value; },
-    onPunch: (hand, power) => {
+    onPunch: (hand, power, kind) => {
       punches.push(hand);
       powers.push(power);
+      kinds.push(kind);
+      triggered.push(pose);
     },
     onStatus: code => statuses.push(code)
   });
   motion.reset();
   function frame({ x = 0, y = 0, l = {}, r = {}, missing = [], world = true,
-    tilt = 0, shoulderTilt = 0, sx = 0, sy = 0 } = {}) {
+    tilt = 0, shoulderTilt = 0, sx = 0, sy = 0, zoom = 1 } = {}) {
     const p = [], w = [];
     function point(i, dx, dy, depth = 0) {
       p[i] = {
-        x: 0.5 - (x + dx) * width, y: 0.22 + (y + dy) * width * aspect,
-        z: -depth * width * 4, visibility: missing.includes(i) ? 0.1 : 0.99
+        x: 0.5 - (x + dx * zoom) * width, y: 0.22 + (y + dy * zoom) * width * aspect,
+        z: -depth * width * 4 * zoom, visibility: missing.includes(i) ? 0.1 : 0.99
       };
       w[i] = { x: -dx * 0.35, y: dy * 0.35, z: -depth * 0.35 };
     }
@@ -48,7 +51,7 @@ function setup({ width = 0.24, aspect = 4 / 3, step = 40 } = {}) {
     for (let i = 0; i < count; i++) frame(options);
     return pose;
   }
-  return { frame, hold, punches, powers, statuses, motion };
+  return { frame, hold, punches, powers, kinds, triggered, statuses, motion };
 }
 
 test('rig directly mirrors calibrated nose, tilt, shoulders, crossed fists and independent elbows', () => {
@@ -128,6 +131,19 @@ test('movement is mirrored and scale independent, dodging and ducking never thro
   }
 });
 
+test('stepping toward the lens brings both gloves forward without throwing a punch', () => {
+  const { hold, frame, punches } = setup();
+  const start = hold({}).rig;
+  const mid = frame({ zoom: 1.14 }).rig;
+  const end = frame({ zoom: 1.28 }).rig;
+  for (const i of [8, 13]) {
+    assert.ok(start[i] < mid[i] && mid[i] < end[i]);
+    assert.ok(end[i] < 0.3);
+  }
+  assert.equal(frame({}).rig[8], 0);
+  assert.deepEqual(punches, []);
+});
+
 test('guard needs both hands up and releases if one hand disappears', () => {
   const { hold, punches } = setup();
   const pose = hold({});
@@ -170,6 +186,21 @@ test('raising both hands to the face blocks without firing, then permits a jab',
     assert.ok(frame(arms(1)).guard >= 0.62);
     assert.deepEqual(punches, []);
     frame({ ...arms(1), l: { extension: 1 } });
+    assert.deepEqual(punches, ['l']);
+  }
+});
+
+test('returning one tucked elbow to cover is not an uppercut', () => {
+  for (const hz of [15, 20, 30]) {
+    const { frame, hold, punches } = setup({ step: 1000 / hz });
+    const cover = t => ({ l: { height: 1.15 - 0.95 * t, depth: 0.2 + 0.8 * t,
+      sweep: 0.17 * t, lift: 0.26 * t - 0.07 } });
+    hold(cover(0));
+    const n = Math.ceil(0.2 * hz);
+    for (let i = 1; i <= n; i++) frame(cover(i / n));
+    assert.ok(hold(cover(1)).guard >= 0.62);
+    assert.deepEqual(punches, []);
+    frame({ l: { extension: 1 } });
     assert.deepEqual(punches, ['l']);
   }
 });
@@ -224,6 +255,66 @@ test('lateral hook, occluded elbow, slow reach, and stillness', () => {
   assert.ok(powers.every(power => power >= 0.75 && power <= 1));
 });
 
+test('hooks, rising uppercuts and body shots reach the measured target and remain held', () => {
+  const paths = [
+    ['hook', 'head', t => ({ sweep: 0.64 * t, lift: 0.38 * t, elbowX: -0.55 - 0.38 * t })],
+    ['uppercut', 'head', t => ({ height: 0.9 - 0.84 * t, depth: 0.54 + 0.39 * t,
+      lift: 0.35 * t, sweep: 0.23 * t })],
+    ['straight', 'body', t => ({ height: 0.2 + 0.79 * t, depth: 0.62 + 0.66 * t,
+      lift: 0.17 * t, sweep: 0.21 * t })],
+    // Foreshortening can leave almost no change in world wrist Z. The
+    // approaching elbow still indicates real travel toward the camera.
+    ['straight', 'head', t => ({ depth: 0.62 + 0.05 * t, elbowDepth: 0.56 * t,
+      lift: 0.54 * t, sweep: 0.16 * t })]
+  ];
+  for (const hz of [15, 20, 30]) {
+    for (const [kind, zone, path] of paths) {
+      const { frame, hold, punches, kinds, triggered } = setup({ step: 1000 / hz });
+      let prev = hold({ l: path(0) }), contact;
+      const frames = Math.ceil(hz * 0.19);
+      const samples = [];
+      for (let i = 1; i <= frames; i++) {
+        const pose = frame({ l: path(i / frames) });
+        samples.push(pose);
+        contact ??= sweep(glove(prev, 'l'), glove(pose, 'l'), {});
+        prev = pose;
+      }
+      const context = `${kind} at ${hz} Hz`;
+      assert.deepEqual(kinds, [kind], context);
+      assert.ok(samples.includes(triggered[0]), context);
+      assert.ok(samples.some(p => p.rig[8] > 0.82), context);
+      assert.equal(contact?.zone, zone, context);
+      assert.ok(hold({ l: path(1) }).rig[8] > 0.82, context);
+      assert.ok(prev.guard < 0.62, context);
+      assert.deepEqual(punches, ['l'], context);
+      const back = frame({});
+      assert.equal(back.rig[8], 0, context);
+      assert.ok(hold({}).guard >= 0.62, context);
+      assert.deepEqual(punches, ['l'], context);
+    }
+  }
+});
+
+test('a lost wrist cannot retain strike depth or create a second punch on reacquisition', () => {
+  const { hold, frame, punches } = setup();
+  hold({});
+  frame({ r: { sweep: 0.65, lift: 0.4 } });
+  assert.ok(hold({ missing: [16] }, 2).rig[13] >= 0.82);
+  assert.equal(hold({ missing: [16] }, 6).rig[13], 0);
+  assert.equal(frame({ r: { sweep: 0.65, lift: 0.4 } }).rig[13], 0);
+  assert.deepEqual(punches, ['r']);
+});
+
+test('a quick uppercut can retract to guard while the wrist remains high', () => {
+  const { hold, frame, kinds } = setup();
+  hold({ r: { height: 0.93, depth: 0.52 } });
+  const up = frame({ r: { height: 0.12, depth: 0.87, lift: 0.4, sweep: 0.18 } });
+  assert.deepEqual(kinds, ['uppercut']);
+  assert.ok(up.rig[13] > 0.82);
+  assert.equal(frame({}).rig[13], 0);
+  assert.ok(frame({}).guard >= 0.62);
+});
+
 test('losing tracking clears dodge and block, reacquisition discards stale arm history', () => {
   const { hold, frame, statuses, punches } = setup();
   hold({});
@@ -242,6 +333,24 @@ test('the stronger moving hand wins when the other shoulder also rotates', () =>
   hold({});
   frame({ l: { extension: 0.54 }, r: { extension: 1 } });
   assert.deepEqual(punches, ['r']);
+});
+
+test('alternate hands can combo after 200 ms, early same-hand repeats do not queue', () => {
+  const { frame, hold, punches } = setup({ step: 40 });
+  const left = { l: { extension: 1 } };
+  const right = { r: { extension: 1 } };
+  hold({});
+  frame(left);
+  hold({}, 4);
+  frame(right);
+  assert.deepEqual(punches, ['l', 'r']);
+  hold({}, 4);
+  assert.ok(frame(right).rig[13] > 0.9);
+  hold(right);
+  assert.deepEqual(punches, ['l', 'r']);
+  hold({}, 3);
+  frame(right);
+  assert.deepEqual(punches, ['l', 'r', 'r']);
 });
 
 function mockDevices(t, getUserMedia) {

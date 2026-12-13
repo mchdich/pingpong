@@ -124,11 +124,11 @@ export function createGame({ countdown = 3000, duration = 60000, roomCap = Numbe
         if (!pose) return
         room.bout.tick(now)
         if (room.bout.over) return
-        room.bout.pose(index, pose, now, true)
-        // Relay each camera update immediately and skip stale poses if the
-        // peer is backed up. Don't wait for the next score snapshot.
+        // Send the measured position ahead of any contact it generates.
+        // Skip stale motion on a slow link, never a scoring event.
         const peer = room.clients[1 - index]
         if (peer?.readyState === WebSocket.OPEN && peer.bufferedAmount < 4096) peer.send(bytes)
+        room.bout.pose(index, pose, now, true)
         return
       }
       let data
@@ -158,7 +158,9 @@ export function createGame({ countdown = 3000, duration = 60000, roomCap = Numbe
       bout.tick(now)
       if (bout.over) return
       if (data.type === 'pose') bout.pose(index, data, now)
-      if (data.type === 'punch') bout.punch(index, data.hand, now, data.power)
+      if (data.type === 'punch') {
+        bout.punch(index, data.hand, now, data.power, data.kind, data.camera === true)
+      }
     })
   })
 

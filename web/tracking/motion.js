@@ -48,6 +48,9 @@ function arm(points, world, side, head, aspect, scale, time) {
   return {
     time, x, y, depth: clamp(depth, -1, 2.5),
     fistX, fistY,
+    // Positive when the glove is above its own shoulder. Relative axes
+    // separate an uppercut from a player simply standing up after a duck.
+    high: (shoulder.y / aspect - fistY) / scale,
     inFrame: wrist.x >= 0 && wrist.x <= 1 && wrist.y >= 0 && wrist.y <= 1,
     lift: visible(elbow) ? (shoulder.y - elbow.y) / aspect / scale : null,
     inward: (shoulder.x - wrist.x) / scale * (side ? -1 : 1),
@@ -58,13 +61,13 @@ function arm(points, world, side, head, aspect, scale, time) {
   };
 }
 
-// An arm straight down at rest has an open elbow too. Combine the angle
-// between upper arm and forearm with lift and forward travel toward the lens.
-function extension(hand, world, side) {
-  const forward = clamp((hand.depth - 0.65) / 0.7);
-  const lifted = hand.lift === null ? 0 : clamp((hand.lift + 0.6) / 0.55);
+// Infer depth even when the wrist overlaps the elbow in the camera image.
+// An arm hanging down is straight too, so elbow angle alone is ambiguous.
+function project(hand, world, side, lunge) {
+  const forward = clamp((hand.depth - 0.65) / 0.67);
+  const lifted = hand.lift === null ? 0 : clamp((hand.lift + 0.64) / 0.55);
   let open = 0, drive = 0;
-  if (world.length >= 17 && lifted > 0) {
+  if (world.length >= 17 && hand.lift !== null) {
     const shoulder = world[11 + side], elbow = world[13 + side], wrist = world[15 + side];
     const upper = distance(shoulder, elbow), lower = distance(elbow, wrist);
     if (upper > 0.01 && lower > 0.01) {
@@ -73,14 +76,17 @@ function extension(hand, world, side) {
       open = clamp((cosine + 0.25) / 1.05);
       // A hook can travel forward with a bent elbow. In that case the
       // upper arm points at the camera even as the wrist moves sideways.
-      drive = clamp(((shoulder.z - elbow.z) / upper - 0.64) / 0.26) *
-        clamp(((shoulder.y - elbow.y) / upper + 0.6) / 0.3);
+      drive = clamp(((shoulder.z - elbow.z) / upper - 0.55) / 0.35) *
+        clamp(((shoulder.y - elbow.y) / upper + 0.66) / 0.36);
     }
   }
   const aimed = clamp((hand.depth - 0.15) / 0.4);
-  const straight = Math.max(lifted, clamp((hand.depth - 1) / 0.35)) *
+  // Keep depth continuous as a tucked elbow begins to open. A downward
+  // punch has less visible elbow lift, but still travels toward the lens.
+  const straight = Math.max(mix(0.35, 1, lifted), clamp((hand.depth - 0.92) / 0.4)) *
     mix(forward, 1, lifted * open * aimed);
-  return Math.max(straight, drive * aimed * mix(0.55, 1, open));
+  hand.drive = drive * aimed;
+  hand.reach = mix(Math.max(straight, hand.drive * mix(0.8, 1, open)), 1, lunge * aimed);
 }
 
 function roll(left, right, aspect) {
@@ -90,66 +96,113 @@ function roll(left, right, aspect) {
   return dx < 0 ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
 }
 
-// Each arm has a short, time-based history and a release latch. Compare the
-// wrist to its own shoulder rather than screen space so a dodge is not a jab.
+// Project the observed movement onto the direction of the punch. All
+// components are relative to the same shoulder and measured in shoulder
+// widths. Decreasing depth or lowering an elbow cannot add forward speed.
+function travel(reach, lift, sweep, rise, kind) {
+  return Math.hypot(clamp(reach), 0.65 * clamp(lift),
+    0.9 * clamp(sweep), kind === 'uppercut' ? 0.82 * clamp(rise) : 0);
+}
+
+function elbowRise(now, before) {
+  return now.lift !== null && before.lift !== null ? now.lift - before.lift : 0;
+}
+
 class Strike {
   history = [];
   peak = null;
+  last = -Infinity;
+  reach = 0;
 
-  update(now) {
+  candidate(now, time) {
     const history = this.history;
-    if (!now || now.y > 0.86 || now.y < -0.52) {
+    if (time - this.last > 150) {
+      this.peak = null;
       history.length = 0;
-      if (now?.y > 0.86) this.peak = null;
-      return 0;
+    }
+    if (!now || now.y > 1.62 || now.y < -0.95) {
+      history.length = 0;
+      if (now) this.peak = null;
+      return null;
     }
     if (this.peak) {
       const peak = this.peak;
-      const lowered = now.lift !== null && peak.lift !== null && now.lift < peak.lift - 0.23;
-      const released = lowered || now.depth < peak.depth - 0.22 ||
-        now.inward < peak.inward - 0.38 || (now.depth < 0.78 && now.lift < -0.42);
-      if (now.time - peak.time >= 120 && released) {
+      const released = elbowRise(now, peak) < -0.23 || now.depth < peak.depth - 0.22 ||
+        now.inward < peak.inward - 0.38 || (peak.kind === 'uppercut' && now.high < peak.high - 0.32);
+      const tucked = now.guard >= 0.62 && now.drive < 0.1 && now.lift < -0.47;
+      if (released && (tucked || now.time - peak.time >= 120)) {
         this.peak = null;
       } else {
         peak.depth = Math.max(peak.depth, now.depth);
         if (now.lift !== null) peak.lift = Math.max(peak.lift ?? -Infinity, now.lift);
         peak.inward = Math.max(peak.inward, now.inward);
-        return 0;
+        peak.high = Math.max(peak.high, now.high);
+        return null;
       }
     }
     while (history.length && now.time - history[0].time > 245) history.shift();
-    let strength = 0, speed = 0;
+    let best = null, speed = 0;
     for (const prev of history) {
       const dt = now.time - prev.time;
-      if (dt < 28 || now.lift < -0.58 || now.y > 0.78) continue;
+      if (dt < 28) continue;
       const reach = now.depth - prev.depth;
-      const raise = now.lift !== null && prev.lift !== null ? now.lift - prev.lift : 0;
+      const lift = elbowRise(now, prev);
       const sweep = now.inward - prev.inward;
+      const rise = now.high - prev.high;
+      const drive = now.drive - prev.drive;
+      // Bringing a single glove back to the chin can advance its wrist in
+      // Z. An actual rising strike also brings the upper arm forward.
+      if (now.lift !== null && now.lift < -0.47 && now.drive < 0.18 &&
+          now.depth < 1.12 && rise > 0.2 && sweep < 0.25) continue;
       const straight = now.depth > 0.91 && reach > 0.19 &&
-        (raise > 0.08 || sweep > 0.15 || reach > 0.36);
-      const snap = now.depth > 0.68 && raise > 0.3 && reach > 0.04;
-      // A fist directly in front of the forearm can be foreshortened.
-      // Count a decisive elbow lift with a sweep even when Z is uncertain.
-      const hook = now.depth > 0.35 && ((sweep > 0.42 && raise > 0.15) ||
-        (sweep > 0.15 && raise > 0.5));
-      if (straight || snap || hook) {
-        strength = Math.max(strength, clamp(reach) + clamp(raise) + clamp(sweep));
-        // Peak outward motion in shoulder widths per second. Depth captures
-        // a straight, sweep captures a hook, and the elbow helps when the
-        // wrist obscures the forearm. Bound very short samples to limit jitter.
-        const travel = Math.hypot(clamp(reach), 0.65 * clamp(raise), 0.9 * clamp(sweep));
-        speed = Math.max(speed, travel * 1000 / Math.max(50, dt));
-      }
+        (lift > 0.08 || sweep > 0.15 || reach > 0.36);
+      const snap = now.depth > 0.6 && now.lift > -0.52 && lift > 0.32 && reach > 0.04;
+      const turn = drive > 0.28 && now.drive > 0.35 && lift > 0.2 && reach > -0.12;
+      const hook = now.depth > 0.35 && now.lift > -0.66 && ((sweep > 0.34 && lift > 0.12) ||
+        (sweep > 0.15 && lift > 0.5));
+      const uppercut = rise > 0.37 && prev.high < -0.08 && now.depth > 0.47 &&
+        ((lift > 0.18 && (reach > 0.16 || now.lift > -0.48)) || drive > 0.22);
+      if (!straight && !snap && !turn && !hook && !uppercut) continue;
+      const kind = uppercut && rise > Math.max(reach, sweep, 1.24 * lift) ? 'uppercut'
+        : hook && sweep > Math.max(0.85 * reach, 0.6 * lift) ? 'hook' : 'straight';
+      const length = travel(reach, lift, sweep, rise, kind);
+      // Weight the driving arm over the opposite shoulder's reaction.
+      const score = length + 0.32 * clamp(drive) + 0.16 * now.reach;
+      if (!best || score > best.score) best = { score, kind, origin: prev };
+      speed = Math.max(speed, length * 1000 / Math.max(50, dt));
     }
-    if (strength) {
-      // A deliberate extension around 2 widths/s is gentle. A quick
-      // extension around 7.5 widths/s reaches full game power.
-      this.peak = { ...now, power: clamp((speed - 1) / 6.5, 0.05, 1) };
-      history.length = 0;
-    } else {
-      history.push(now);
+    history.push(now);
+    if (best) best.power = clamp((speed - 1) / 6.5, 0.05, 1);
+    return best;
+  }
+
+  start(now, shot) {
+    this.peak = { ...now, kind: shot.kind, origin: shot.origin };
+    this.history.length = 0;
+  }
+
+  project(now) {
+    let target = now.reach;
+    const peak = this.peak;
+    if (peak) {
+      // The wrist can appear to stop moving in Z as the fist eclipses
+      // the forearm. Recover that lost motion from its actual trajectory.
+      // Holding or reversing a strike still follows the measured arm.
+      const from = peak.origin;
+      const lift = elbowRise(now, from);
+      const length = travel(now.depth - from.depth, lift,
+        now.inward - from.inward, now.high - from.high, peak.kind);
+      const thrust = Math.max(length, 0.82 * lift + 0.25 * clamp(now.drive - from.drive));
+      target = Math.max(target, clamp((thrust - 0.06) / 0.45));
     }
-    return strength;
+    // Let a fast jab resolve over a few samples when the next frame is
+    // already on the way back. A held pose has no recovery delay.
+    if (target < this.reach && target > 0.04) {
+      target = mix(target, this.reach, Math.exp((this.last - now.time) / 34));
+    }
+    this.last = now.time;
+    this.reach = target;
+    return target;
   }
 }
 
@@ -175,18 +228,19 @@ export class Motion {
   }
 
   clear() {
-    this.lastStrike = -Infinity;
+    this.lastStrike = [-Infinity, -Infinity];
     this.pose = { ...neutral };
     this.arms = [new Strike(), new Strike()];
     this.lastGuard = [-Infinity, -Infinity];
+    this.previousHands = [];
     this.handsDownAt = -Infinity;
     this.seen = new Float64Array(16).fill(-Infinity);
     this.onPose(this.pose);
   }
 
-  // The renderer receives continuous measurements in one fixed coordinate
-  // system, independent of the gesture thresholds, punch latch and cooldown.
-  rig(points, world, hands, aspect, time) {
+  // All tracked joints share one calibrated frame of reference, including
+  // the arms while crossing the body or recovering between strikes.
+  rig(points, hands, aspect, time) {
     const { noseX, y, width } = this.center;
     const X = p => (noseX - p.x) / width;
     const Y = p => (p.y / aspect - y) / width;
@@ -206,7 +260,7 @@ export class Motion {
       const sign = side ? 1 : -1;
       if (hand) {
         this.seen[base] = time;
-        rig.push((noseX - hand.fistX) / width, (hand.fistY - y) / width, extension(hand, world, side));
+        rig.push((noseX - hand.fistX) / width, (hand.fistY - y) / width, hand.reach);
       } else if (time - this.seen[base] <= 150) {
         rig.push(previous[base], previous[base + 1], previous[base + 2]);
       } else {
@@ -266,24 +320,45 @@ export class Motion {
     };
     const scale = mix(center.width, clamp(head.width, center.width * 0.7, center.width * 1.3), 0.35);
     const hands = [0, 1].map(side => arm(points, world, side, head, aspect, scale, time));
+    // A change in apparent shoulder span contributes a modest common
+    // forward displacement when a boxer steps toward the camera.
+    const lunge = clamp((head.width / center.width - 1.05) * 0.8, 0, 0.24);
+    for (let i = 0; i < 2; i++) {
+      if (hands[i]) project(hands[i], world, i, lunge);
+    }
     // Lifting both fists into cover can look like a depth change. Start a
     // fresh history at the guard so the player can immediately punch out.
-    if (this.pose.ly > 0.73 && this.pose.ry > 0.73) this.handsDownAt = time;
-    if (time - this.handsDownAt < 245 && hands.every(a => a?.inFrame && a.guard >= 0.62) &&
-        this.pose.ly - gloveY(hands[0]) > 0.05 && this.pose.ry - gloveY(hands[1]) > 0.05) {
+    if (hands.every(a => a?.y > 0.82)) this.handsDownAt = time;
+    const lifting = time - this.handsDownAt < 245 &&
+      hands.every((a, i) => a?.inFrame && this.previousHands[i]?.inFrame &&
+        a.y < this.previousHands[i].y - 0.035 && a.depth < 1.16);
+    const crossed = hands.every((a, i) => a?.inFrame && a.inward > 0.54 && a.depth < 0.86 &&
+      a.drive < 0.2 && a.inward - this.previousHands[i]?.inward > 0.1);
+    this.previousHands = hands;
+    if (lifting || crossed) {
       this.arms = [new Strike(), new Strike()];
     }
-    let strike, power, strongest = 0;
+    let strike, shot;
+    const candidates = hands.map((a, i) => this.arms[i].candidate(a?.inFrame ? a : null, time));
+    if (candidates[0] || candidates[1]) {
+      const side = (candidates[1]?.score ?? 0) > (candidates[0]?.score ?? 0) ? 1 : 0;
+      this.arms[side].start(hands[side], candidates[side]);
+      if (candidates[1 - side]) this.arms[1 - side].history.length = 0;
+      // Match the referee's recovery times without delaying the visible
+      // movement or queuing an early strike for a later frame.
+      if (time - this.lastStrike[side] >= 380 && time - this.lastStrike[1 - side] >= 200) {
+        shot = candidates[side];
+        strike = side ? 'r' : 'l';
+        this.lastStrike[side] = time;
+      }
+    }
     for (const side of [0, 1]) {
       const hand = side === 0 ? 'l' : 'r';
       const a = hands[side]?.inFrame ? hands[side] : null;
-      // The opposite arm can move too. Avoid biasing simultaneous
-      // candidates toward the arm we happened to evaluate first.
-      const strength = this.arms[side].update(a);
-      if (strength > strongest) {
-        strike = hand;
-        strongest = strength;
-        power = this.arms[side].peak.power;
+      if (a) {
+        a.reach = this.arms[side].project(a);
+        // A glove in front of the boxer is no longer shielding the face.
+        a.guard = Math.min(a.guard, clamp((0.55 - a.reach) * 4));
       }
       // The detector can lose one wrist briefly where gloves overlap.
       // Keep an established cover for one or two frames only. A visible
@@ -306,12 +381,9 @@ export class Motion {
       const weight = 1 - Math.exp(-elapsed / (delta > 0.2 ? 19 : 45));
       goal[key] = mix(this.pose[key], goal[key], weight);
     }
-    goal.rig = this.rig(points, world, hands, aspect, time);
+    goal.rig = this.rig(points, hands, aspect, time);
     this.pose = goal;
     this.onPose(goal);
-    if (strike && time - this.lastStrike > 250) {
-      this.lastStrike = time;
-      this.onPunch(strike, power);
-    }
+    if (shot) this.onPunch(strike, shot.power, shot.kind);
   }
 }

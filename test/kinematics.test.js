@@ -26,7 +26,7 @@ test('camera poses cross the center line and retain physical depth under attack 
   assert.ok(left.position.x>0 && right.position.x<0)
   assert.ok(left.position.z>right.position.z+.4)
   const pose=left.position.clone()
-  f.strike('l',300,0,0,1,10)
+  f.strike('l',300,1,'hook',10)
   f.target.guard=1
   for (const t of [30,100,170,301,360,620]) {
     f.advance(t,20,true)
@@ -39,17 +39,17 @@ test('camera poses cross the center line and retain physical depth under attack 
 
 test('one extended arm moves continuously between input samples without taking over the other',()=>{
   const f=tracked(), arms=[glove(),glove()]
-  firstPerson(arms,f,0,1.6)
+  firstPerson(arms,f,0)
   const before=arms.map(a=>a.root.position.clone())
   const rig=capture.slice()
   rig[8]=1
   rig[6]=.23
   f.target={rig}
   f.advance(16,16,true)
-  firstPerson(arms,f,.016,1.6)
+  firstPerson(arms,f,.016)
   const mid=arms[0].root.position.clone()
   f.advance(350,334,true)
-  firstPerson(arms,f,.35,1.6)
+  firstPerson(arms,f,.35)
   assert.ok(before[0].z>mid.z && mid.z>arms[0].root.position.z)
   assert.ok(before[1].distanceTo(arms[1].root.position)<1e-6)
   assert.ok(arms[0].root.position.x>0)
@@ -74,7 +74,7 @@ test('tracked lean moves the point of view and the articulated neck stays attach
 
 test('keyboard input generates a punch trajectory and a knockout triggers the fall',()=>{
   const f=new Fighter(), b=body()
-  f.strike('r',490,0,0,.5,0)
+  f.strike('r',490,.5,'straight',0)
   f.advance(490,16,false)
   opponentPose(b,f,.49)
   assert.ok(b.gloves[0].root.position.z>.8)
@@ -85,4 +85,35 @@ test('keyboard input generates a punch trajectory and a knockout triggers the fa
   f.advance(868,16,false)
   f.advance(1750,16,false)
   assert.equal(f.ko,1)
+})
+
+test('a blocked punch comes back early and does not interrupt the other arm',()=>{
+  const f=new Fighter(), arms=[glove(),glove()]
+  f.strike('l',285,.7,'straight',0)
+  f.contact('l',170,true,170)
+  f.strike('r',355,.8,'hook',215)
+  f.advance(225,16,true)
+  firstPerson(arms,f,.225)
+  const stopped=arms[0].root.position.z
+  assert.ok(stopped>-.16)
+  f.advance(420,16,true)
+  firstPerson(arms,f,.42)
+  assert.ok(arms[0].root.position.z>stopped+.13)
+  assert.ok(arms[1].root.position.z<-.04)
+})
+
+test('a hit moves the helmet first, then the chest, then settles back into stance',()=>{
+  const f=new Fighter(), b=body()
+  f.hit={start:0,body:false,force:1,side:.92,lift:.45}
+  f.advance(56,16,false)
+  opponentPose(b,f,0)
+  const first=b.torso.position.z
+  assert.ok(b.head.rotation.y>.4 && b.head.position.z<0)
+  f.advance(120,64,false)
+  opponentPose(b,f,0)
+  assert.ok(b.torso.position.z<first-.035)
+  f.advance(510,390,false)
+  opponentPose(b,f,0)
+  assert.ok(Math.abs(b.head.rotation.y)<.03)
+  assert.equal(f.impact,0)
 })

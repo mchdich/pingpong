@@ -64,3 +64,12 @@ test('under sustained load even a low-end laptop can progressively shed pixels a
   assert.equal(budget.density, 2)
   assert.equal(budget.lite, true)
 })
+
+test('a display locked at 30 Hz keeps detail, but missed frames still drop resolution', () => {
+  const budget = new FrameBudget({ hardwareConcurrency: 8 })
+  let time = 1
+  for(let i=0;i<200;i++) budget.sample(time+=1000/30)
+  assert.equal(budget.density, 2)
+  for(let i=0;i<60;i++) budget.sample(time+=i%5===0?67:33)
+  assert.equal(budget.density, 1.25)
+})

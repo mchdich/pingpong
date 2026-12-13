@@ -177,3 +177,34 @@ h2{font-size:clamp(40px,9.1dvh,123px);transform:skew(-8deg);margin:.1em 0 .27em}
   .stats{font-size:4.2dvh;margin-bottom:1.8dvh}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* While waiting, keep the share link and input hints around the ring. */
+#sparring{display:none}
+.training #lobby{z-index:2;pointer-events:none;background:none}
+.training #actions>*{pointer-events:auto}
+.training #hud,.training #tips,.training #leave,.training header,.training .strap,.training h1,.training #notice,.training #status{display:none}
+.training #room{left:2vw;top:3.3dvh;bottom:auto;transform:none}
+.training #actions{width:auto;flex-direction:row;gap:.65vw}
+.training .action,.training .minor{font-size:clamp(12px,1.73dvh,19px);width:auto;padding:0 1em;height:clamp(32px,5.4dvh,60px);min-height:0}
+.training .minor{padding:0 .5em;text-shadow:0 2px 4px #000}
+.training #sparring{display:block;position:absolute;top:3.8dvh;left:50%;transform:translateX(-50%) skew(-8deg);font:400 clamp(18px,3.3dvh,42px) Anton,sans-serif;letter-spacing:.05em;text-transform:uppercase;text-shadow:0 2px 8px #000}
+.training #guide{pointer-events:none;position:fixed;bottom:2.6dvh;left:50%;width:max-content;max-width:68vw;transform:translateX(-50%);font-size:clamp(12px,1.72dvh,19px);padding:.55em .92em;border-radius:5px;background:#050812e3;text-shadow:0 1px 3px #000}
+.training #move,.training #counter{bottom:9dvh}
+.training #power{bottom:17dvh}
+.training #preview{left:2vw;top:auto;bottom:3dvh;width:min(13vw,22dvh,240px)}
+.training #tracking{font-size:clamp(9px,1.24dvh,15px)}
+.training nav{top:3.3dvh;right:2vw}
+.training #manual{position:fixed;left:2vw;top:10dvh;width:23em;max-width:85vw}
+@media(max-width:950px),(max-aspect-ratio:3/2){
+  .training #sparring{top:12dvh;font-size:clamp(13px,2.6dvh,19px)}
+  .training #guide{max-width:64vw}
+  .training #move,.training #counter{bottom:13dvh}
+  .training #power{bottom:21dvh}
+}
+@media(max-width:640px){
+  .training .action{font-size:11px;padding:0 .65em}
+  .training .action svg{display:none}
+  .training #change{position:fixed;top:calc(3.3dvh + 36px);left:2vw}
+  .training #guide{font-size:11px}
+  .training #preview{width:26vw;bottom:17dvh}
+}

@@ -13,7 +13,7 @@ export class FrameBudget {
 
   reset() {
     this.last = 0
-    this.elapsed = this.count = this.stalls = this.healthy = 0
+    this.elapsed = this.count = this.stalls = this.thirty = this.healthy = 0
   }
 
   sample(now) {
@@ -27,8 +27,16 @@ export class FrameBudget {
     this.count++
     this.elapsed += dt
     if (dt > 28) this.stalls++
+    if (Math.abs(dt-1000/30) < 1.25) this.thirty++
     if (this.elapsed < 1000) return
-    if (this.elapsed > this.count * 22 || this.stalls > 6) {
+    // A display or browser capped at 30 Hz can deliver perfectly even
+    // frames. Try one drop, but don't keep halving the image for no gain.
+    if (this.thirty >= this.count-1 && this.elapsed / this.count < 34.7 && this.level >= 1) {
+      if (++this.healthy >= 5 && this.level > 1) {
+        this.level--
+        this.healthy = 0
+      }
+    } else if (this.elapsed > this.count * 22 || this.stalls > 6) {
       this.level = Math.min(this.level + 1, densities.length - 1)
       this.healthy = 0
     } else if (this.elapsed < this.count * 18.5 && this.stalls < 3) {
@@ -41,7 +49,7 @@ export class FrameBudget {
     } else {
       this.healthy = 0
     }
-    this.elapsed = this.count = this.stalls = 0
+    this.elapsed = this.count = this.stalls = this.thirty = 0
   }
 }
 

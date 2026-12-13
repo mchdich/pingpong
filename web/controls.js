@@ -4,7 +4,7 @@ const neutral = { x: 0, y: 0, guard: 0, lx: .25, ly: .45, rx: .75, ry: .45 }
 const keyMap = new Map([
   ['KeyA', 'left'], ['ArrowLeft', 'left'], ['KeyD', 'right'], ['ArrowRight', 'right'],
   ['KeyS', 'duck'], ['ArrowDown', 'duck'], ['Space', 'guard'],
-  ['KeyJ', 'l'], ['KeyK', 'r']
+  ['KeyJ', 'l'], ['KeyK', 'r'], ['KeyU', 'l'], ['KeyI', 'r'], ['KeyN', 'l'], ['KeyM', 'r']
 ])
 const $ = id => document.getElementById(id)
 const video = document.querySelector('video')
@@ -61,12 +61,12 @@ export class Controls {
   constructor(onMove, onPunch, onChange) {
     this.onMove = onMove
     this.onChange = onChange
-    this.strike = (hand, power = .5) => {
+    this.strike = (hand, power = .5, kind = 'straight') => {
       this.lastShot = performance.now() + 700
       if (this.mode === 'cam') {
-        $('tracking').textContent = (hand === 'l' ? 'Jab ' : 'Cross ') + Math.round(power * 100) + '%'
+        $('tracking').textContent = ({hook:'Hook ',uppercut:'Uppercut '}[kind] || (hand === 'l' ? 'Jab ' : 'Cross ')) + Math.round(power * 100) + '%'
       }
-      onPunch(hand, power)
+      onPunch(hand, power, kind)
     }
     let painted = 0
     this.camera = new Camera(video, {
@@ -120,7 +120,7 @@ export class Controls {
 
   get instructions() {
     return this.mode === 'keys'
-      ? 'J / K punch    ·    A / D lean    ·    S duck    ·    Space guard'
+      ? 'J/K straight  ·  U/I hook  ·  N/M uppercut  ·  Shift + J/K body  ·  A/D slip  ·  S duck  ·  Space guard'
       : 'Faster punches hit harder. Fists up to block. Lean or duck to dodge.'
   }
 
@@ -138,7 +138,11 @@ export class Controls {
     e.preventDefault()
     if (e.repeat) return
     if (key === 'l' || key === 'r') {
-      if (down) this.strike(key)
+      if (down) {
+        const hook=e.code==='KeyU'||e.code==='KeyI'
+        const rise=e.code==='KeyN'||e.code==='KeyM'
+        this.strike(key, hook || rise ? .78 : .5, hook ? 'hook' : rise ? 'uppercut' : e.shiftKey ? 'body' : 'straight')
+      }
       return
     }
     if (down) this.keys.add(key)

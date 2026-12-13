@@ -1,3 +1,4 @@
+import { Sparring } from './game/sparring.js'
 import { Ring } from './game/ring.js'
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -55,19 +56,43 @@ export class Fight {
     clearTimeout(this.powerTimer)
     this.phase = null
     this.mirroring = null
+    this.spar = null
     this.remoteRig = null
     this.players = null
     $('arena').hidden = true
-    document.body.classList.remove('playing', 'ended', 'mirror')
+    document.body.classList.remove('playing', 'ended', 'mirror', 'training')
   }
 
-  mirror(enabled) {
-    if (this.phase || this.mirroring === enabled) return
+  mirror(enabled, training=false) {
+    if (this.phase || (this.mirroring === enabled && !!this.spar === training)) return
     this.stop()
     this.mirroring = enabled
     this.budget.reset()
     this.ring.reset()
     document.body.classList.toggle('mirror',enabled)
+    if(training) {
+      document.body.classList.add('training')
+      this.you=0
+      this.combo=0
+      $('arena').hidden=false
+      $('power').hidden=$('counter').hidden=$('incoming').hidden=true
+      $('results').hidden=$('announce').hidden=$('streak').hidden=$('reaction').hidden=true
+      $('move').textContent=''
+      this.spar = new Sparring(packet=>{
+        if(packet.type==='punch') this.punch(packet)
+        if(packet.type==='impact') this.impact(packet)
+        if(packet.type==='end') {
+          flash($('announce'),'K.O.!')
+          this.sound.play('bell')
+          this.announceTimer=setTimeout(()=>{
+            $('announce').hidden=true
+            this.resetCombo()
+            this.ring.reset()
+          },1520)
+        }
+      })
+      if(this.localPose) this.spar.move(this.localPose)
+    }
     this.raf = requestAnimationFrame(this.frame)
   }
 
@@ -94,6 +119,7 @@ export class Fight {
   // Feed the camera directly to the local gloves between server samples.
   pose(pose) {
     this.localPose = pose
+    this.spar?.move(pose)
     this.applyPose()
   }
 
@@ -109,14 +135,23 @@ export class Fight {
     const other = this.players[1 - this.you]
     // Locally render the latest sensor sample without a network round trip.
     // Shared health, stamina and active blocks still come from the referee.
-    this.ring.state({ ...me, ...this.localPose, guard: me.guard }, { ...other, rig: this.remoteRig })
+    const guard = this.localPose && this.localPose.guard < .62 ? 0 : me.guard
+    this.ring.state({ ...me, ...this.localPose, guard }, { ...other, rig: this.remoteRig })
   }
 
   frame(now) {
     const density = this.budget.density
     this.budget.sample(now)
     if (density !== this.budget.density) this.setLite(this.budget.lite)
-    if (this.mirroring) this.ring.drawMirror(now, this.localPose?.rig, this.localPose?.guard >= .62)
+    if (this.spar) {
+      const players=this.spar.frame(this.localPose)
+      if(players) {
+        this.players=players
+        this.applyPose()
+        this.cues(players[0], 'fight')
+      }
+      this.ring.draw(now)
+    } else if (this.mirroring) this.ring.drawMirror(now, this.localPose?.rig, this.localPose?.guard >= .62)
     else if (this.phase) this.ring.draw(now)
     else this.ring.lobby(now)
     this.raf = requestAnimationFrame(this.frame)
@@ -147,11 +182,15 @@ export class Fight {
     }
     this.phase = phase
     this.lastSecond = secs
+    this.cues(me, phase)
+  }
+
+  cues(me, phase) {
     let action = ''
     if (phase === 'fight') {
       if (me.stamina < 12 && this.localPose?.guard >= .62) action = 'Lower hands to recover'
       else if (me.stamina < 20) action = 'Low stamina'
-      else if (me.guard >= .62) action = 'Guard up'
+      else if (me.guard >= .62 && this.localPose?.guard >= .62) action = 'Guard up'
       else if (me.y >= .52) action = 'Duck'
       else if (Math.abs(me.x) >= .56) action = 'Slip'
     }
@@ -167,14 +206,16 @@ export class Fight {
     }
   }
 
-  punch({ by, hand, delay, aimX, aimY, power = .5, counter }) {
+  punch({ by, hand, delay, kind, power = .5, counter }, predicted=false) {
     const mine = by === this.you
-    this.ring.punch(mine, hand, delay, aimX, aimY, power)
-    this.sound.play('swing')
+    if(!predicted) {
+      this.ring.punch(mine, hand, delay, power, kind)
+      this.sound.play('swing', (hand==='l'?-.6:.6)*(mine?1:-1), power, kind)
+    }
     if (!mine) return
     const card = $('power')
     card.classList.toggle('heavy', power >= .75 || counter)
-    const type = hand === 'l' ? 'Jab' : 'Cross'
+    const type = {hook:'Hook',uppercut:'Uppercut',body:'Body'}[kind] || (hand === 'l' ? 'Jab' : 'Cross')
     $('strike').textContent = (counter ? 'Counter' : type) + ' · ' + Math.round(power * 100) + '%'
     card.querySelector('i').style.transform = 'scaleX(' + power + ')'
     card.hidden = false
@@ -182,9 +223,11 @@ export class Fight {
     this.powerTimer = setTimeout(() => { card.hidden = true }, 950)
   }
 
-  impact({ by, hand, result, damage, power = .5, counter }) {
+  impact(packet) {
+    const { by, hand, result, damage, power, counter, zone, kind } = packet
     const mine = by === this.you
-    this.ring.impact(mine, hand, result, damage)
+    this.ring.impact(mine, packet)
+    if (result==='miss' && !mine) return
     if (!mine && result !== 'dodge' && !reduceMotion.matches) {
       $('shock').classList.toggle('block', result==='block')
       $('shock').animate([{opacity: result==='block' ? .6 : .35 + power*.5},{opacity:0}], {duration:330})
@@ -192,9 +235,9 @@ export class Fight {
     const heavy = power >= .75
     let sound = result
     if (result === 'hit') {
-      sound = !mine ? 'hurt' : heavy || counter ? 'power' : hand === 'r' ? 'heavy' : 'hit'
+      sound = zone==='body' ? 'body' : !mine ? 'hurt' : heavy || counter ? 'power' : hand === 'r' ? 'heavy' : 'hit'
     }
-    this.sound.play(sound)
+    this.sound.play(sound, (hand==='l'?-.28:.28)*(mine?1:-1), power, kind)
     if (!mine && result === 'dodge') this.sound.play('counter')
 
     // Local damage belongs under your red bar. Both messages can land on
@@ -202,7 +245,7 @@ export class Fight {
     const hit = $(mine ? 'reaction' : 'incoming')
     hit.style.color = result !== 'hit' ? '#7dfdff' : mine ? (heavy ? '#ffda48' : '#fff9ac') : '#ff735b'
     const prefix = counter ? 'Counter! ' : heavy ? 'Power! ' : ''
-    const words = { hit: prefix + '-' + damage, block: mine ? 'Blocked' : 'Block!', dodge: mine ? 'Miss' : 'Dodge!' }
+    const words = { miss: 'Miss', hit: prefix + (zone==='body'?'Body ':'Head ') + '−' + damage, block: mine ? 'Blocked' : 'Block!', dodge: mine ? 'Miss' : 'Dodge!' }
     flash(hit, words[result])
     const timer = mine ? 'reactionTimer' : 'incomingTimer'
     clearTimeout(this[timer])

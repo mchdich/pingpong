@@ -1,8 +1,5 @@
 *
 !package.json
 !package-lock.json
-!server
-!web
-**/*.db
-**/*.db-wal
-**/*.db-shm
+!server/
+!web/

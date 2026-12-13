@@ -1,0 +1,138 @@
+import { Camera } from './tracking/camera.js'
+
+const neutral = { x: 0, y: 0, guard: 0, lx: .25, ly: .45, rx: .75, ry: .45 }
+const keyMap = new Map([
+  ['KeyA', 'left'], ['ArrowLeft', 'left'], ['KeyD', 'right'], ['ArrowRight', 'right'],
+  ['KeyS', 'duck'], ['ArrowDown', 'duck'], ['Space', 'guard'],
+  ['KeyJ', 'l'], ['KeyK', 'r']
+])
+const $ = id => document.getElementById(id)
+const video = document.querySelector('video')
+const overlay = $('landmarks')
+const ctx = overlay.getContext('2d')
+
+function landmarks(points) {
+  if (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight) {
+    overlay.width = video.videoWidth
+    overlay.height = video.videoHeight
+  }
+  const { width, height } = overlay
+  ctx.clearRect(0, 0, width, height)
+  if (!points.length) return
+  const seen = i => points[i]?.visibility > .4
+  const x = i => Math.round(points[i].x * width)
+  const y = i => Math.round(points[i].y * height)
+  ctx.lineWidth = width * .007
+  for (let arm = 0; arm < 2; ++arm) {
+    ctx.strokeStyle = ctx.fillStyle = arm ? '#81e5ff' : '#ffd552'
+    const joints = [11 + arm, 13 + arm, 15 + arm, 19 + arm]
+    for (let j = 0; j < joints.length; j++) {
+      const i = joints[j]
+      if (!seen(i)) continue
+      if (j && seen(joints[j - 1])) {
+        ctx.beginPath()
+        ctx.moveTo(x(joints[j - 1]), y(joints[j - 1]))
+        ctx.lineTo(x(i), y(i))
+        ctx.stroke()
+      }
+      const r = width * (j === 2 ? .015 : .008)
+      ctx.fillRect(x(i) - r, y(i) - r, 2 * r, 2 * r)
+    }
+  }
+  if (seen(0)) {
+    ctx.strokeStyle = '#82ffc3'
+    ctx.beginPath()
+    ctx.arc(x(0), y(0), .017 * width, 0, 2 * Math.PI)
+    ctx.stroke()
+  }
+}
+
+export class Controls {
+  pose = neutral
+  mode = null
+  status = null
+  keys = new Set()
+  message = ''
+  lastShot = 0
+
+  constructor(onMove, onPunch, onChange) {
+    this.onMove = onMove
+    this.onChange = onChange
+    this.strike = hand => {
+      this.lastShot = performance.now() + 300
+      $('tracking').textContent = hand === 'l' ? 'Jab!' : 'Cross!'
+      onPunch(hand)
+    }
+    this.camera = new Camera(video, {
+      onLandmarks: landmarks,
+      onPose: pose => {
+        this.update(pose)
+        if (this.status !== 'ready' || performance.now() < this.lastShot) return
+        const move = pose.y >= .52 ? 'Duck' : Math.abs(pose.x) >= .56 ? 'Slip' : pose.guard >= .62 ? 'Guard' : 'Tracking'
+        if ($('tracking').textContent !== move) $('tracking').textContent = move
+      },
+      onPunch: this.strike,
+      onStatus: (code, message) => {
+        this.status = code
+        this.message = message
+        $('preview').hidden = !video.srcObject || code === 'error'
+        $('tracking').textContent = ({ searching:'Step into view', lost:'Out of view', ready:'Tracking',
+          loading:'Loading', calibrating:'Hold still' })[code] || ''
+        $('calibrate').disabled = code === 'loading'
+        this.onChange()
+      }
+    })
+    $('calibrate').onclick = () => this.recenter()
+    window.addEventListener('keydown', e => this.key(e, true))
+    window.addEventListener('keyup', e => this.key(e, false))
+    window.addEventListener('blur', () => {
+      this.keys.clear()
+      if (this.mode === 'keys') this.update(neutral)
+    })
+  }
+
+  recenter() {
+    if (this.mode === 'cam' && video.srcObject && this.status !== 'loading') this.camera.calibrate()
+  }
+
+  choose(mode) {
+    this.camera.stop()
+    this.mode = mode
+    this.keys.clear()
+    this.status = mode === 'keys' ? 'ready' : null
+    this.message = ''
+    this.update(neutral)
+    $('preview').hidden = true
+    if (mode === 'cam') this.camera.start()
+    else this.onChange()
+  }
+
+  get instructions() {
+    return this.mode === 'keys'
+      ? 'J / K punch    ·    A / D lean    ·    S duck    ·    Space guard'
+      : 'Punch and pull back. Lean or duck to dodge. Raise both hands to guard.'
+  }
+
+  update(pose) {
+    this.pose = pose
+    this.onMove(pose)
+  }
+
+  key(e, down) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return
+    if (this.mode === 'cam' && down && !e.repeat && e.code === 'KeyC') this.recenter()
+    if (this.mode !== 'keys') return
+    const key = keyMap.get(e.code)
+    if (!key) return
+    e.preventDefault()
+    if (e.repeat) return
+    if (key === 'l' || key === 'r') {
+      if (down) this.strike(key)
+      return
+    }
+    if (down) this.keys.add(key)
+    else this.keys.delete(key)
+    const held = action => Number(this.keys.has(action))
+    this.update({ ...neutral, x: held('right') - held('left'), y: held('duck'), guard: held('guard') })
+  }
+}

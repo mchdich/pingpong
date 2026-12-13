@@ -1,41 +1,35 @@
-# Poddle with shot risk
+# Knockout
 
-This is a direct fork of [danielrltan/poddle](https://github.com/danielrltan/poddle). The current version restores the original court, third-person view, paddle placement, swing detector, calibration, forgiving contact window, automatic footwork, artwork, effects and synthesized sound. The table tennis conversion has been removed at the player’s request.
+[Start a ring on Sunline](https://sunline.club). Copy the invite link and send it to one friend. Opening the link connects the second player directly. No sign-in or pairing is required.
 
-Play at https://pingpong.mehdi.ch. Open the game on a computer, choose 1v1 or 2v2, share the court link/code, and pair one iPhone or Android per player with its QR code. AirPods and a webcam are not required.
+## Play
 
-Phone strength follows measured swing speed, while the original gesture detection and calibration remain. Valid contact uses the settled strength. A return must contact the current ball in front of the paddle; a passed ball cannot be rewound or returned after the point has ended.
+Allow the camera, step back until the preview shows your face, shoulders and both hands, then hold still to calibrate. Leave room to move. Raise both fists near your cheeks for a moment or click **I'm ready**. The round starts when both players are ready.
 
-The changes to play are deliberate shot risk: gentle baseline shots can fail to cross the net and overpowered shots can land long. Left/right aiming stays safely inside the sidelines and does not cause out faults. The direction of your swing chooses the shot, and pointing left or right adjusts the target. A side ball must be returned on the matching forehand or backhand; choose your paddle hand in Settings.
+| Move | Camera | Keyboard |
+| --- | --- | --- |
+| Jab | Extend the left hand and pull back | J |
+| Cross | Extend the right hand and pull back | K |
+| Slip | Lean when the other glove flashes | A / D or left / right arrows |
+| Duck | Lower your head | S or down arrow |
+| Guard | Keep both fists by your cheeks | Space |
 
-In doubles, the closest player to the projected ball handles automatic footwork. Either teammate can return a ball they can actually reach. Simultaneous attempts at the same reachable ball make both teammates miss. A legal shot that bounces and goes unreturned wins the point.
-
-Names appear over every character. Five consecutive legal orange-strength hits fill the Critical streak counter from 0/5 to 5/5. Choose a six-second swing speedup for your team (1.35×) or swing and movement slowdown for opponents (0.45× swings, 0.12× movement). Speed changes affect the actual paddle motion and outgoing strength. Weaker or overpowered shots break an unfinished streak.
-
-Chop downward through a high ball close to the net to spike it. Spikes fly downward with their own sound, energy column and landing shockwave; too soft can hit the net and too hard can go long. Point celebrations add crowns, cube explosions and confetti. Impact sound, camera shake and brief impact frames follow the physical swing strength.
-
-Horizontal aiming combines Poddle’s measured swing direction with your pointing direction. A held forehand take-back cannot override a swing the other way. Mirrored motions produce mirrored shots, with targets capped at the safe edge. A held follow-through does not replace the next target.
-
-Phone orientation aligns with the paddle, including screen-up → paddle face-up, without changing original calibration. Confirmed hits trigger strength-scaled vibration where the browser supports it; iPhone browsers do not support web vibration. Update notes appear for ten seconds when a browser first opens a new release. Reloading does not restart the timer.
+Press C or click the crosshair on your preview to recenter. The yellow bar shows stamina. Drop your guard to recover more quickly. An opponent can aim at a held lean, so time each dodge. A knockout ends the match immediately. Otherwise, whoever has more health after 60 seconds wins. Both players can request a rematch in the same ring.
 
 ## Run
 
-```bash
-npm ci
-node server/game.js
-```
+Use Node 24. Run `npm ci`, `npm test`, and `npm start`. Open [localhost](http://localhost:8080) in two windows or share an HTTPS deployment. Set PORT to change the port.
 
-Open http://localhost:8080. Real phone sensors require an HTTPS page. The computer and phone connect to the same server using Poddle’s original protocol.
+One Node process serves the client and the /play WebSocket. The server resolves strikes, health and timers. Rooms are temporary and restart with the process. Treat an invite as a private link. A link can be reused once the ring empties. A disconnect ends the current round.
 
-## Verify
-
-```bash
-npm test
-node test/pad.test.mjs
-```
-
-The challenge checks exercise power faults, legal rallies, missed returns, multiplayer and results. Original `web/motion.js`, `web/padmotion.js` and `web/strokes.js` remain unchanged. Browser verification uses the actual game pages with Microsoft Edge; physical iPhone/Android feel still needs player feedback. See [verification](docs/PINGPONG-VERIFICATION.md).
+Webcam frames stay in the browser. MediaPipe runs in a worker when supported. Only the derived head offsets, glove positions, guard and gameplay events travel to the game server. Audio effects are synthesized locally. No microphone is requested.
 
 ## Deploy
 
-Deploy the original Dockerfile with `fly.pingpong.toml`. See [deployment](docs/PINGPONG-DEPLOY.md). Rooms and phone pairings are held in one server process and end on a restart. The existing domain and DNS configuration remain in use.
+The included Fly configuration targets the existing single-machine Sunline app. Run `fly deploy --remote-only --ha=false` from the repo root after authenticating with Fly. The existing volume is preserved and the game does not read or write it.
+
+## Credits
+
+- [MediaPipe runtime and model](web/tracking/mediapipe/NOTICE.txt) with [license](web/tracking/mediapipe/LICENSE.txt)
+- Jersey 10, Press Start 2P and Space Grotesk under the [SIL Open Font License](web/assets/fonts)
+- [Original background artwork](ART.md) and hand-coded boxing sprites

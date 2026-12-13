@@ -1,0 +1,2 @@
+# Keep the generated, upstream runtime byte-for-byte intact.
+*.js linguist-vendored -whitespace

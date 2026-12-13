@@ -1,785 +1,96 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ping Pong: Poddle-style pickleball you play with your phone</title>
-<meta name="description" content="Swing your phone like a paddle. Play Poddle-style pickleball with friends, earn trophies and climb the ranks or take on Matt. Any computer, any phone, nothing to install.">
-<link rel="canonical" href="https://pingpong.mehdi.ch/">
-<meta name="robots" content="index, follow, max-image-preview:large">
-<meta name="theme-color" content="#dfeef6">
-<meta name="color-scheme" content="light">
-<meta name="application-name" content="Ping Pong">
-<meta name="apple-mobile-web-app-title" content="Ping Pong">
-
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Ping Pong">
-<meta property="og:title" content="Ping Pong: Poddle-Style Pickleball You Play With Your Phone">
-<meta property="og:description" content="Swing your phone like a paddle. Play friends, earn trophies or take on Matt. Any computer, any phone, free.">
-<meta property="og:url" content="https://pingpong.mehdi.ch/">
-<meta property="og:locale" content="en_US">
-<meta property="og:image" content="https://pingpong.mehdi.ch/og.jpg?v=9">
-<meta property="og:image:secure_url" content="https://pingpong.mehdi.ch/og.jpg?v=9">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Ping Pong logo over a sunny pickleball court. A player in red hits the ball over the net to Matt in orange. Below them, the words: Play pickleball with your phone!">
-
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Ping Pong: Poddle-Style Pickleball You Play With Your Phone">
-<meta name="twitter:description" content="Swing your phone like a paddle. Play friends, earn trophies or take on Matt. Any computer, any phone, free.">
-<meta name="twitter:image" content="https://pingpong.mehdi.ch/og.jpg?v=9">
-<meta name="twitter:image:alt" content="Ping Pong logo over a sunny pickleball court. A player in red hits the ball over the net to Matt in orange. Below them, the words: Play pickleball with your phone!">
-
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="site.webmanifest">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": ["VideoGame", "WebApplication"],
-  "@id": "https://pingpong.mehdi.ch/#game",
-  "name": "Ping Pong",
-  "alternateName": ["Poddle-style pickleball", "phone pickleball"],
-  "url": "https://pingpong.mehdi.ch/",
-  "description": "Ping Pong is a Poddle-based browser pickleball game where the phone in your hand is the paddle. It works on any computer, with an iPhone or an Android phone, and there is nothing to install. Play friends online, earn trophies and climb the ranks, play Matt the bot, or watch a match.",
-  "image": "https://pingpong.mehdi.ch/og.jpg",
-  "screenshot": "https://pingpong.mehdi.ch/og.jpg",
-  "genre": ["Sports", "Pickleball"],
-  "applicationCategory": "GameApplication",
-  "applicationSubCategory": "Sports game",
-  "operatingSystem": "Any, in a modern browser",
-  "browserRequirements": "Requires a browser with JavaScript and WebGL on any computer (Windows, macOS, ChromeOS or Linux), and an iPhone or Android phone with motion sensors to be the paddle.",
-  "gamePlatform": ["Web browser"],
-  "playMode": ["SinglePlayer", "MultiPlayer"],
-  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 4 },
-  "inLanguage": "en",
-  "isAccessibleForFree": true,
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock" },
-  "softwareHelp": { "@type": "CreativeWork", "url": "https://pingpong.mehdi.ch/how-to-play.html" }
-}
-</script>
-<link rel="preload" href="vendor/fonts/mplus-rounded-1c-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="ui.css">
-<link rel="stylesheet" href="cursor.css">
-<link rel="stylesheet" href="release-notes.css">
-<!-- Design system: ui.css · behaviour: ui.js · spec and copy: docs/ui-spec.md · static mock of every state: test/ui-mock.html
-     (the mock loads the markup between UI:BEGIN and UI:END from this file, so there is only one copy of the DOM). -->
-
-<div id="stage"></div>
-<noscript>
-  <!-- without JavaScript: a muted loop of real play (web/video/teaser.mp4, cut from the launch video, no sound) over the sky, then the words and the way in -->
-  <div style="position:fixed;inset:0;z-index:9999;overflow:auto;display:grid;place-content:center;justify-items:center;gap:.75rem;padding:1.5rem 1rem;text-align:center;font:500 1.125rem/1.5 system-ui,sans-serif;color:#39434d;background:linear-gradient(#bfe1f4,#dfeef6 60%)">
-    <h1 style="margin:.5rem 0 0;font-size:3rem;line-height:1.1">Ping Pong</h1>
-    <p style="margin:0;max-width:40rem">Poddle-style pickleball in your browser, on any computer. Hold your phone (iPhone or Android) like a paddle and swing. Play friends online or take on Matt the bot.</p>
-    <p style="margin:0;max-width:40rem">Nothing to install: scan a code and your phone is the paddle.</p>
-    <p style="margin:0;max-width:40rem"><b>Ping Pong needs JavaScript. Turn it on and reload.</b></p>
-    <p style="margin:0"><a href="/how-to-play.html">How to play</a> ·  ·  · </p>
-  </div>
-</noscript>
-
-<!-- UI:BEGIN -->
-<!-- ============================================== HUD ============================================== -->
-<div id="hud" hidden>
-  <div class="ultimate-card" id="ultimate-card" hidden aria-label="Critical hit streak and ultimate ability">
-    <div class="ultimate-head"><b>Critical streak</b><span id="ultimate-charge">0 / 5</span></div>
-    <div class="ultimate-meter" id="ultimate-meter" role="progressbar" aria-label="Consecutive legal orange hits" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><i id="ultimate-fill"></i></div>
-    <div class="ultimate-actions"><button id="ultimate-boost" class="ultimate-button ultimate-boost" disabled aria-keyshortcuts="U">Swing speedup <span class="keycap">U</span></button><button id="ultimate-slow" class="ultimate-button ultimate-slow" disabled>Opponent slow</button></div>
-    <small id="ultimate-status">5 orange hits in a row</small>
-  </div>
-  <span class="hud-pill" id="turn-note" style="position:absolute;bottom:1rem;left:50%;transform:translateX(-50%)" role="status" hidden></span>
-  <!-- top-left corner: hamburger, room code, spectator bits, then the stats panel under them. It wraps before it can reach the scoreboard. -->
-  <div class="corner" id="corner" data-fit>
-    <button class="btn btn-icon" id="btn-menu" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
-    <span class="hud-pill ping-pill" id="ping-pill" data-bars="0" hidden><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b id="ping-ms"></b></span>
-    <div class="copy-menu room-menu" id="room-menu" hidden><button class="hud-pill room-pill" id="room-pill" aria-haspopup="menu" aria-expanded="false" hidden>Court <b id="room-code"></b><span class="copy-caret" aria-hidden="true"></span></button>
-      <div class="copy-drop" role="menu"><button class="copy-opt" role="menuitem" data-copy="play"><svg class="copy-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="13.5" rx="5"/><path d="M12 15.5v6.5"/></svg><span class="copy-txt"><b>Player link</b><small>Joins the court to play</small></span></button><button class="copy-opt" role="menuitem" data-copy="watch"><svg class="copy-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg><span class="copy-txt"><b>Viewer link</b><small>Watches as a spectator</small></span></button></div></div>
-    <!-- a tournament's courts: the court pill gives way to this one (docs/COURTS-TOURNEY.md 4.6 item 4). Opens the tournament card (T) -->
-    <button class="hud-pill tour-pill" id="tour-pill" aria-haspopup="dialog" aria-expanded="false" aria-controls="tour-card" aria-keyshortcuts="T" hidden><svg class="tour-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg><span class="tp-text"><span class="tp-long" id="tour-pill-long">Waiting for the tournament to start</span><span class="tp-short" id="tour-pill-short">Tournament</span><span class="tp-sub"><b id="tour-pill-n"></b><span class="keycap">T</span></span></span></button>
-    <button class="btn btn-sm is-tall tour-go" id="btn-tour-go" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5Z"/></svg>Start</button>
-    <span class="vh" id="tour-live" aria-live="polite"></span>
-    <span class="hud-pill" id="watchers" role="img" aria-label="0 watching" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg><b id="watch-n">0</b></span>
-    <span class="hud-pill is-tag is-paused" id="paused-tag">Paused</span>
-    <i class="corner-br"></i>
-    <div class="dev-panel" id="dev" hidden>
-      <span id="m" hidden>off</span><span id="g" hidden>off</span>
-      Swing speed <b id="pw">0.0</b> rad/s<br>
-      Paddle x <b id="px">0.0</b> · y <b id="py">1.0</b> m<br>
-      Session peak <b class="big" id="pkmax">0.0</b><br>
-      Swings <b id="sw">0</b> · Average <b id="pkavg">-</b><br>
-      Last swings: power (range of motion)<br><span id="pklist">-</span><br>
-      Ping <b id="ping">-</b> · Connection <b id="netq">-</b> · <b id="nethz">60</b> Hz
-    </div>
-  </div>
-
-  <div class="scoreboard" id="board" data-fit>
-    <div class="score-tab is-me">
-      <span class="chip chip-me"></span>
-      <span class="score-who"><span class="score-name"><b id="name-me">You</b></span><small id="sub-me"></small></span>
-      <span class="serve-ind" id="sv-me"></span>
-      <span class="score-num" id="sc-me">0</span>
-    </div>
-    <div class="rally" id="rally-box"><small id="rally-word">Rally</small><b id="rally">0</b></div>
-    <div class="score-tab is-them">
-      <span class="chip chip-them"></span>
-      <span class="score-who"><span class="score-name"><b id="name-them">Waiting</b></span><small id="sub-them"></small></span>
-      <span class="serve-ind" id="sv-them"></span>
-      <span class="score-num" id="sc-them">0</span>
-    </div>
-  </div>
-  <!-- against Matt: his difficulty, right under his tab, one click to change (the owner, 2026-10-04: a clearer way than the key hint). ui.setBot shows and places it; the same levels as the settings row -->
-  <div class="bot-pick" id="bot-pick" hidden data-fit><span class="bot-pick-cap">Difficulty</span><span class="seg seg-sm" id="pick-seg" role="radiogroup" aria-label="Matt's difficulty"><button class="seg-opt" role="radio" aria-checked="false" data-level="0" data-name="Rookie">Rookie</button><button class="seg-opt" role="radio" aria-checked="true" data-level="1" data-name="Club">Club</button><button class="seg-opt" role="radio" aria-checked="false" data-level="3" data-name="Tour">Tour</button><button class="seg-opt" role="radio" aria-checked="false" data-level="2" data-name="Pro">Pro</button></span></div>
-
-  <div class="banner-tag" id="banner"><span id="banner-text" data-fit></span></div>
-  <div class="callout-layer"><div class="callout" id="callout" data-text="" data-fit></div></div>
-  <!-- the count into a match: 3, 2, 1 over the court, so a serve never arrives before the paddle is up (ui.countdown) -->
-  <div class="countdown" id="count" role="status" data-fit hidden><b id="count-n" data-text=""></b><span>Get ready</span></div>
-
-  <!-- bottom-right, above the emote bar: the keys worth a hint. C always; B only while the other seat is Matt (ui.setBot). Every other key still works and says nothing. -->
-  <div class="keyhints" id="keys" data-fit>
-    <ul><li><span class="keycap">C</span>Calibrate</li><li id="key-bot" hidden><span class="keycap">B</span>Difficulty: <span id="bot-level">Club</span></li></ul>
-  </div>
-
-  <!-- spectators: view chips bottom-left (V steps through them), the split-screen divider. For everyone: the emote bar bottom-right (keys 1-0; ui.js builds the buttons), the emote pops and the seat-hold card -->
-  <div class="views" id="views" role="group" aria-label="View" aria-keyshortcuts="V" data-fit>
-    <span class="keycap views-key" aria-hidden="true">V</span>
-    <button class="view-chip" data-view="broadcast" aria-pressed="true"><span>Broadcast</span></button>
-    <button class="view-chip" data-view="split" aria-pressed="false"><span>Split</span></button>
-    <button class="view-chip" data-view="pov" aria-pressed="false"><span id="view-pov">Player</span></button>
-    <button class="view-chip" data-view="free" aria-pressed="false"><span>Free</span></button>
-  </div>
-  <div id="split-line" aria-hidden="true"></div>
-  <div class="emotes" id="emotes" role="group" aria-label="React"></div>
-  <!-- a spectator watching one human play Matt asks for Matt's seat (key A). A fixed width: its label counts down without moving anything (docs/SPECTATE.md Asking to play) -->
-  <button class="btn btn-sm is-tall ask-play" id="btn-ask" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-24 11 12)"><rect x="5" y="2" width="12" height="13" rx="3.5"/><path d="M11 15v7"/></g><circle cx="19.5" cy="18" r="2.2"/></svg><span id="ask-label">Ask to play</span><span class="keycap">A</span><i class="ask-ring" aria-hidden="true"></i></button>
-  <span class="vh" id="ask-state" aria-live="polite"></span>
-  <div class="emote-layer" id="emote-layer" aria-hidden="true"></div>
-  <!-- left edge: "Sam is watching", one small card per person who sits down in the stands (ui.watcherNote) -->
-  <div class="notices" id="notices" role="status" aria-live="polite"></div>
-  <div class="hold-card" id="hold" role="status" data-fit hidden><span class="dots-wait"><i></i><i></i><i></i></span><span id="hold-text"></span><b id="hold-left"></b></div>
-</div>
-
-<!-- live insets: outside #hud because they also show on the connect / calibrate screens. No captions. -->
-<div class="inset inset-cam" id="camwrap" data-fit hidden><video id="camv" playsinline muted hidden></video><canvas id="camc" width="240" height="135"></canvas></div>
-<div class="inset inset-pod" id="podwrap" data-fit><div id="pod"></div></div>
-<div class="toast" id="toast" data-fit role="status"></div>
-<!-- a spectator asks to take Matt's seat: a small corner card for 10 s. Never takes focus, never swallows a key; Y / N answer it (docs/COURTS-TOURNEY.md 2.8) -->
-<div class="ask-card" id="ask-card" role="group" aria-labelledby="ask-q" data-fit hidden>
-  <p class="ask-q" id="ask-q"><b id="ask-name"></b> wants to play<small>Takes Matt’s place.</small></p>
-  <p class="ask-btns"><button class="btn btn-sm is-tall ask-yes" id="btn-ask-yes" tabindex="-1" aria-keyshortcuts="Y"><span class="keycap">Y</span>Accept</button><button class="btn btn-sm is-tall ask-no" id="btn-ask-no" tabindex="-1" aria-keyshortcuts="N"><span class="keycap">N</span>Decline</button></p>
-  <div class="rematch-bar ask-bar" aria-hidden="true"><i></i></div>
-  <span class="vh" id="ask-live" aria-live="polite"></span>
-</div>
-
-<!-- ============================================== GLASS (shared ground of title + lobby: the live court, blurred) ============================================== -->
-<div class="glass" id="glass" aria-hidden="true"></div>
-
-<!-- ============================================== SETTINGS (a card under the hamburger, NOT a screen: play goes on behind it) ============================================== -->
-<div class="panel settings" id="settings" role="dialog" aria-labelledby="set-title" tabindex="-1" hidden>
-  <!-- grouped like a phone's settings: status at a glance in the head, then You, Paddle, Match, Screen, and leaving at the foot -->
-  <div class="set-head"><h2 id="set-title">Settings</h2>
-  <ul class="set-status">
-    <li class="is-wait" id="set-airpod"><span class="light"></span><b id="set-airpod-name">Phone</b><em id="set-airpod-state">Waiting</em></li>
-    <li class="is-wait" id="set-game"><span class="light"></span><b>Game</b><em id="set-game-state">Waiting</em></li>
-    <li class="is-wait" id="set-camera" hidden><span class="light"></span><b>Camera</b><em id="set-camera-state">Waiting</em></li>
-  </ul></div>
-  <!-- no "You" group: renaming, signing in or out mid-match redials the socket (a forfeit mid-match). The name lives on the lobby name row, the account on Your stats -->
-  <!-- Help (NOTES 217): the tutorial again, first in the menu's settings, from there only (a court's card hides it: the cards would cover a live match) -->
-  <section class="set-group" id="grp-help"><h3 class="set-label">Help</h3><div class="set-list">
-    <button class="set-row set-nav" id="btn-set-tut" aria-haspopup="dialog" aria-controls="tutorial"><span>Tutorial</span><span class="set-end"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg></span></button>
-  </div></section>
-  <section class="set-group" id="grp-paddle"><h3 class="set-label">Paddle</h3><div class="set-list">
-    <div class="set-row set-pick" id="set-hand"><span>Paddle hand</span><span class="seg seg-sm" id="hand-seg" role="radiogroup" aria-label="Paddle hand"><button class="seg-opt" role="radio" aria-checked="true" data-hand="right">Right</button><button class="seg-opt" role="radio" aria-checked="false" data-hand="left">Left</button></span></div>
-    <div class="set-row set-pick set-wide" id="set-paddle" hidden><span class="vh">Paddle</span><span class="seg seg-sm" id="paddle-seg2" role="radiogroup" aria-label="Paddle"><button class="seg-opt" role="radio" aria-checked="true" data-paddle="phone">Phone</button></span></div>
-    <div class="set-row" id="set-sens" hidden><span>Sensitivity</span>
-    <span class="stepper"><button class="btn btn-icon" id="btn-sens-less" aria-label="Less" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><b id="set-sens-val">1</b><button class="btn btn-icon" id="btn-sens-more" aria-label="More" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></span></div>
-    <button class="set-row set-switch" id="tog-airpod" role="switch" aria-checked="true"><span>Show phone</span><i></i></button>
-    <button class="set-row set-action" id="btn-recenter"><span>Recenter paddle</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></button>
-  </div></section>
-  <section class="set-group" id="grp-match"><h3 class="set-label">Match</h3><div class="set-list">
-    <div class="set-row set-pick" id="set-move" hidden><span>Move</span><span class="seg seg-sm" id="move-seg" role="radiogroup" aria-label="Move"><button class="seg-opt" role="radio" aria-checked="true" data-move="body">Body</button><button class="seg-opt" role="radio" aria-checked="false" data-move="auto">Auto</button></span><small id="move-note" hidden>Body needs a camera</small><span id="mode" hidden>Body</span></div>
-    <div class="set-row set-pick" id="set-bot" hidden><span>Difficulty</span><span class="seg seg-sm" id="bot-seg" role="radiogroup" aria-label="Difficulty"><button class="seg-opt" role="radio" aria-checked="false" data-level="0" data-name="Rookie">Rookie</button><button class="seg-opt" role="radio" aria-checked="true" data-level="1" data-name="Club">Club</button><button class="seg-opt" role="radio" aria-checked="false" data-level="3" data-name="Tour">Tour</button><button class="seg-opt" role="radio" aria-checked="false" data-level="2" data-name="Pro">Pro</button></span></div>
-  </div></section>
-  <section class="set-group" id="grp-sound"><h3 class="set-label">Sound</h3><div class="set-list">
-    <button class="set-row set-switch" id="tog-sound" role="switch" aria-checked="true"><span>Sound</span><i></i></button>
-    <!-- 0..10 each (NOTES 181). Music plays on the title and the lobby; Menu sounds are the clicks and plinks of the menus and cards -->
-    <div class="set-row" id="set-music"><span>Music</span>
-    <span class="stepper"><button class="btn btn-icon" id="btn-music-less" aria-label="Quieter" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><b id="set-music-val">5</b><button class="btn btn-icon" id="btn-music-more" aria-label="Louder" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></span></div>
-    <div class="set-row" id="set-uisfx"><span>Menu sounds</span>
-    <span class="stepper"><button class="btn btn-icon" id="btn-uisfx-less" aria-label="Quieter" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><b id="set-uisfx-val">5</b><button class="btn btn-icon" id="btn-uisfx-more" aria-label="Louder" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></span></div>
-    <!-- an AirPod in your ear is the paddle, not the speaker: send the game to the laptop instead.
-         The browser will not name an audio device until the page holds MICROPHONE permission (camera is not enough, NOTES 64),
-         so the list is opt-in behind a button and the copy says exactly why. -->
-    <label class="set-row set-pickdev" id="set-sink" hidden><span>Output</span><select class="field" id="set-sink-sel"></select></label>
-    <p class="set-hint" id="sink-hint" hidden></p>
-    <button class="set-row set-action" id="btn-find-sinks" hidden><span>Find my speakers</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg></button>
-  </div></section>
-  <section class="set-group" id="grp-screen"><h3 class="set-label">Screen</h3><div class="set-list">
-    <button class="set-row set-switch" id="tog-full" role="switch" aria-checked="false"><span>Full screen</span><i></i></button>
-    <button class="set-row set-switch" id="tog-body" role="switch" aria-checked="true"><span>Show player model</span><i></i></button>
-    <button class="set-row set-switch" id="tog-cam" hidden role="switch" aria-checked="true"><span>Show camera</span><i></i></button>
-  </div></section>
-  <!-- Friends (docs/SOCIAL.md 6): opens the friends card over the court (a match against a person does not pause). Shown where accounts are on -->
-  <section class="set-group" id="grp-social" hidden><h3 class="set-label">Social</h3><div class="set-list">
-    <button class="set-row set-nav" id="btn-set-friends" aria-haspopup="dialog" aria-controls="friends-card"><span>Friends</span><span class="set-end"><b class="set-badge" id="set-friends-n" hidden></b><small id="set-friends-sub"></small><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg></span></button>
-  </div></section>
-  <!-- the foot is pinned to the bottom of the card: however long the list above gets, leaving is always one full-size tap away -->
-  <div class="set-foot" id="set-foot">
-    <p class="set-note" id="set-note" hidden>Online games can’t pause</p>
-    <button class="btn btn-sm btn-danger" id="btn-leave-room" hidden>Leave court</button>
-  </div>
-</div>
-
-<!-- ============================================== TOURNAMENT CARD (T or the pill, in a warm-up: docs/COURTS-TOURNEY.md 4.6 item 5). A card like settings: it pauses the warm-up ============================================== -->
-<div class="panel settings tour-card" id="tour-card" role="dialog" aria-labelledby="tc-title" tabindex="-1" hidden>
-  <div class="set-head"><h2 id="tc-title">Tournament</h2></div>
-  <div class="tc-code-row"><button class="tc-code" id="tc-code" aria-describedby="tc-copied"><b id="tc-code-text"></b><small id="tc-copied" aria-live="polite">Click to copy</small></button>
-    <button class="btn btn-sm is-tall" id="btn-tc-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span id="tc-copy-label">Copy invite</span></button></div>
-  <p class="tc-n"><b id="tc-n">0</b> <span id="tc-of">of 16 joined</span></p>
-  <ul class="tour-names is-card" id="tc-names" aria-label="Players"></ul>
-  <div class="set-foot tc-foot"><p class="tour-why" id="tc-why"></p><button class="btn btn-sm is-tall" id="btn-tc-start" hidden>Start tournament</button><button class="btn btn-sm btn-danger" id="btn-tc-leave">Leave tournament</button></div>
-</div>
-
-<!-- ============================================== FRIENDS CARD (Settings > Friends: docs/SOCIAL.md 6). A card like settings, in its place: against Matt it pauses,
-     against a person it sits over the live rally. "On this court" lists the registered SEATS (never spectators); web/social.js builds the rest ============================================== -->
-<div class="panel settings friends-card" id="friends-card" role="dialog" aria-labelledby="fc-title" tabindex="-1" hidden>
-  <div class="set-head fc-head"><button class="btn btn-icon fc-back" id="btn-fc-back" aria-label="Back to settings"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button><h2 id="fc-title">Friends</h2></div>
-  <div class="fc-body" id="fc-body"></div>
-</div>
-
-<!-- ============================================== ACCOUNT CARDS (docs/ACCOUNTS.md 9.5, 9.7): over everything, one at a time. web/profile.js owns them ============================================== -->
-<!-- Nothing is requested from Google until the player opens this card: only then does profile.js load https://accounts.google.com/gsi/client and draw Google's button in #signin-google -->
-<div class="acct-layer" id="acct-layer" hidden>
-  <div class="panel panel-sm acct-card" id="signin-card" role="dialog" aria-modal="true" aria-labelledby="signin-title" tabindex="-1" hidden>
-    <div class="acct-body" id="signin-main">
-      <div class="acct-head"><h2 id="signin-title">Sign in</h2><button class="btn btn-icon acct-close" id="btn-signin-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <p>Keep your stats on any device and pick a username.</p>
-      <div class="signin-google" id="signin-google"><p class="t-note" id="signin-hint">Loading Google sign-in</p><div class="signin-btn" id="signin-btn" hidden></div></div>
-      <p class="acct-err" id="signin-err" role="alert"></p>
-      <p class="acct-fine">By signing in you agree to the <a class="foot-link" href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a class="foot-link" href="/privacy.html#sharing" target="_blank" rel="noopener">Privacy Policy</a>. Under 18? Ask a parent first.</p>
-    </div>
-    <form class="acct-body" id="name-claim" autocomplete="off" novalidate hidden>
-      <h2 id="claim-title">Pick a username</h2>
-      <p>3 to 12 letters, numbers or _. Other players see it on court.</p>
-      <input class="field" id="claim-input" maxlength="12" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" pattern="[A-Za-z0-9_]{3,12}" aria-describedby="claim-err" aria-label="Username">
-      <p class="acct-err" id="claim-err" role="alert"></p>
-      <p class="acct-btns"><button class="btn btn-sm is-tall" id="btn-claim" type="submit">Claim</button><button class="btn btn-sm is-tall btn-quiet" id="btn-claim-skip" type="button">Skip for now</button></p>
-    </form>
-  </div>
-  <div class="panel panel-sm acct-card share-card" id="share-card" role="dialog" aria-modal="true" aria-labelledby="share-title" tabindex="-1" hidden>
-    <div class="acct-body">
-      <div class="acct-head"><h2 id="share-title">Share your card</h2><button class="btn btn-icon acct-close" id="btn-share-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <figure class="share-prev is-loading" id="share-prev"><img id="share-img" alt="Your Ping Pong card: your rank, Matt badge and best stats" width="1200" height="630" decoding="async"><figcaption id="share-prev-msg">The picture isn’t ready yet. The link still works.</figcaption></figure>
-      <p class="share-lead">Paste the link anywhere: it shows up as this picture.</p>
-      <div class="share-urlrow"><input class="field" id="share-url" readonly autocomplete="off" spellcheck="false" aria-label="Your card’s link"><button class="btn btn-sm is-tall share-copy" id="btn-share-copy" data-first>Copy</button></div>
-      <p class="share-btns"><button class="btn btn-sm is-tall btn-quiet" id="btn-share-dl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg><span>Download image</span></button><button class="btn btn-sm is-tall btn-quiet" id="btn-share-native" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V3.5M7.5 8 12 3.5 16.5 8M6 11.5v6.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6.5"/></svg><span>Share</span></button></p>
-      <p class="share-name" id="share-name" hidden><button class="share-lnk" id="btn-share-name" type="button">Sign in to put your name on your card</button></p>
-      <p class="share-foot" id="share-stop"><span>Anyone with the link can see this card.</span><button class="share-lnk is-quiet" id="btn-share-stop" type="button">Stop sharing</button></p>
-      <p class="share-foot share-confirm" id="share-confirm" role="alert" hidden><span>Stop sharing? This link will stop working.</span><button class="btn btn-sm is-tall btn-danger" id="btn-share-stop-yes">Stop sharing</button><button class="btn btn-sm is-tall btn-quiet" id="btn-share-stop-no">Keep it</button></p>
-    </div>
-  </div>
-  <!-- A player's profile card (NOTES 140, docs/SOCIAL.md 6): opened from the global leaderboard, the friends lists, search results and On this court. Its stats are exactly
-       what their share card shows (rank, trophies, the toughest Matt beaten, the eleven card stats: three headline tiles over eight, NOTES 145), from GET /api/leaderboard/player (any account on a board, NOTES 141); signed in with
-       a username, GET /api/player adds the rank and place numbers for anyone else and the friend row (web/social.js). web/profile.js openPlayer() fills it; every value goes in as textContent -->
-  <div class="panel panel-sm acct-card lbp-card" id="lbp-card" role="dialog" aria-modal="true" aria-labelledby="lbp-name" tabindex="-1" data-fit hidden>
-    <div class="acct-body">
-      <div class="acct-head"><div class="lbp-title"><h2 id="lbp-name"></h2><ul class="lbp-places" id="lbp-places" aria-label="Global leaderboard places" hidden></ul><p class="lbp-fr-line lbp-st" id="lbp-st" role="status" hidden></p></div><div class="lbp-friend" id="lbp-friend" role="group" aria-label="Friends" hidden></div><button class="btn btn-icon acct-close" id="btn-lbp-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <!-- the body is Your stats' own layout (NOTES 164): the hero with the flame, the Matt badge, the people strip, the play row, three tiles. The eleven public figures sit in [data-stat="0..10"] (server/card.js dataOf's order) -->
-      <section class="st-hero well lbp-hero" id="lbp-hero" aria-label="Rank and streak">
-        <div class="lbp-em" id="lbp-em"></div>
-        <div class="st-rank"><p class="st-rank-name" id="lbp-rank"></p>
-          <p class="lbp-tro" id="lbp-tro" hidden><b id="lbp-trophies">0</b> <span id="lbp-tro-cap" data-cup="all">trophies</span></p></div>
-        <div class="st-streak" id="lbp-streak" role="img" hidden><div class="st-ribbon"><svg class="st-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.2 2.2-4.2 0 2 1 3.2 2.3 3.2 0-3.5-1-5.5 1-9.5Z"/></svg><b id="lbp-streak-n">0</b></div></div>
-      </section>
-      <section class="st-matt lbp-mattsec" id="lbp-mattsec">
-        <div class="lbp-matt st-mbadge is-none" id="lbp-matt" aria-hidden="true"><i class="st-mdisc"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.25" r="4.25"/><path d="M5 20.5c.5-4.75 3.25-6.75 7-6.75s6.5 2 7 6.75Z"/><path d="M10.25 8.5v.75M13.75 8.5v.75M10.5 17.25h3" style="stroke-width:2.5"/></svg></i></div>
-        <div class="st-mtext"><h3 class="caps">Highest Matt level passed</h3><p class="st-mbest" id="lbp-mbest">None yet</p><small id="lbp-mscore" hidden></small></div>
-      </section>
-      <div class="lbp-stats" id="lbp-stats" aria-busy="true">
-        <section class="st-people" aria-label="Online multiplayer">
-          <h3 class="caps"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6 6 0 0 1 3.5 6.5"/></svg>Online multiplayer</h3>
-          <p class="st-wl"><b class="is-me" id="lbp-w">0</b><i></i><b class="is-them" id="lbp-l">0</b><small>W-L</small></p>
-          <div class="st-bar is-empty" id="lbp-bar" style="--w:0%"><i></i><i></i><span class="st-bar-l" id="lbp-bar-l"><b data-stat="0"></b> won</span></div>
-          <p class="st-chips"><span class="st-chip" title="Best win streak vs people">Best <svg class="st-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.2 2.2-4.2 0 2 1 3.2 2.3 3.2 0-3.5-1-5.5 1-9.5Z"/></svg><b data-stat="2">0</b></span></p>
-        </section>
-        <section class="st-play" aria-label="Play">
-          <div class="st-ret" id="lbp-ret">
-            <div class="st-ring is-zero" id="lbp-ring" style="--p:0" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" pathLength="100"/><circle class="st-ring-on" cx="22" cy="22" r="18" pathLength="100"/></svg><svg class="st-ring-ic" viewBox="0 0 24 24"><path d="M9.5 14.5 4.5 9.5l5-5M4.5 9.5h10a5 5 0 0 1 0 10H11"/></svg></div>
-            <div class="st-ret-text"><h3 class="caps">Return rate</h3><p class="st-ret-n"><b data-stat="3"></b></p></div>
-          </div>
-          <dl class="st-figs lbp-figs"><div class="st-fig"><dt>Winners</dt><dd data-stat="7">0</dd></div><div class="st-fig"><dt>Aces</dt><dd data-stat="8">0</dd></div><div class="st-fig"><dt>Smashes</dt><dd data-stat="9">0</dd></div><div class="st-fig"><dt>Points won</dt><dd data-stat="4"></dd></div><div class="st-fig"><dt>On court</dt><dd data-stat="1"></dd></div></dl>
-        </section>
-        <section class="st-tiles" aria-label="Personal bests">
-          <div class="st-tile"><p class="caps">Tournaments won</p><i class="st-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg></i><p class="st-num"><b data-stat="10">0</b></p></div>
-          <div class="st-tile"><p class="caps">Longest rally</p><i class="st-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.5" width="11" height="13" rx="5.5"/><path d="M10 15.5v6"/><circle cx="19" cy="17.5" r="2.5"/></svg></i><p class="st-num"><b data-stat="5">0</b> <small>hits</small></p></div>
-          <div class="st-tile"><p class="caps">Fastest swing</p><i class="st-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4.5-6"/><circle cx="12" cy="17" r="1.25"/></svg></i><p class="st-num"><b data-stat="6">0</b><small>°/s</small></p></div>
-        </section>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Knockout · Sunline Boxing</title>
+  <meta name="theme-color" content="#100e30">
+  <meta name="description" content="Box a friend in your browser. Share a ring, turn on your webcam, and move to punch, block and dodge.">
+  <meta property="og:title" content="Knockout · Sunline Boxing">
+  <meta property="og:description" content="Join my ring for a 60-second webcam boxing match.">
+  <meta property="og:image" content="https://sunline.club/assets/title.webp">
+  <link rel="icon" href="/assets/sun.svg">
+  <link rel="preload" href="/assets/title.webp" as="image">
+  <link rel="preload" href="/assets/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="volume" viewBox="0 0 24 24"><path d="M1 9h4V7h2V5h2V3h3v18H9v-2H7v-2H5v-2H1zm14-2h2v2h2v6h-2v2h-2v-3h1v-4h-1zm3-4h2v2h2v3h2v8h-2v3h-2v2h-2v-3h2v-3h1V9h-1V6h-2z"/></symbol>
+    <symbol id="silent" viewBox="0 0 24 24"><path d="M1 9h4V7h2V5h2V3h3v18H9v-2H7v-2H5v-2H1zm13-1h3v2h3V8h3v3h-2v2h2v3h-3v-2h-3v2h-3v-3h2v-2h-2z"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zm5 12h3v8h-8v-3h5zm-17 0h3v5h5v3H2z"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M2 7h5V2h3v8H2zm12-5h3v5h5v3h-8zm0 12h8v3h-5v5h-3zM2 14h8v8H7v-5H2z"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M10 5h2V3h2V1h7v2h2v7h-2v2h-2v2h-3v-3h2V9h2V4h-5v2h-2v2h-3zM1 14h2v-2h2v-2h3v3H6v2H4v5h5v-2h2v-2h3v3h-2v2h-2v2H3v-2H1zM7 14h2v-2h2v-2h2V8h3v3h-2v2h-2v2h-2v2H7z"/></symbol>
+    <symbol id="cam" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 5h14v2h2v10h-2v2H1zm17 5h2V8h2V6h2v12h-2v-2h-2v-2h-2zM4 8v2h5V8z"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M0 5h24v15H0zm2 3v2h2V8zm5 0v2h2V8zm5 0v2h2V8zm5 0v2h5V8zM2 12v2h4v-2zm6 0v2h2v-2zm5 0v2h2v-2zm5 0v2h4v-2zM6 16v2h12v-2z"/></symbol>
+    <symbol id="star" viewBox="0 0 16 16"><path d="M7 0h2v3h1v2h6v2h-2v2h-2v3h1v3h-2v-1H9v-1H7v1H5v1H3v-3h1V9H2V7H0V5h6V3h1z"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="M2 10h4v3h3v2h2v-3h2V9h2V6h2V3h5v4h-2v3h-2v3h-2v3h-2v3h-2v2H8v-2H6v-2H4v-2H2z"/></symbol>
+    <symbol id="target" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 1h4v3h4v2h2v4h3v4h-3v4h-2v2h-4v3h-4v-3H6v-2H4v-4H1v-4h3V6h2V4h4zM6 7v10h12V7zM10 10h4v4h-4z"/></symbol>
+  </svg>
+  <main id="lobby">
+    <div class="sky"></div>
+    <div id="embers" aria-hidden="true"></div>
+    <header><div class="brand"><img src="/assets/sun.svg" alt="">SUNLINE</div></header>
+    <section id="room">
+      <h1><img src="/assets/knockout.svg" alt="Knockout"></h1>
+      <div class="strap"><svg><use href="#star"/></svg>WEBCAM BOXING<svg><use href="#star"/></svg></div>
+      <div id="actions">
+        <div id="status" role="status"><i></i><span id="connection">Connecting…</span></div>
+        <button class="action gold" id="invite" disabled><svg><use href="#link"/></svg><span>Copy invite link</span></button>
+        <input id="manual" aria-label="Invite link" readonly hidden>
+        <button class="action" id="camera"><svg><use href="#cam"/></svg><span>Enable camera</span></button>
+        <button class="action gold" id="ready" hidden><svg><use href="#tick"/></svg><span>I'm ready</span></button>
+        <p id="guide" hidden></p>
+        <button class="minor" id="keyboard"><svg><use href="#keys"/></svg><span>Use keyboard</span></button>
+        <button class="minor" id="change" hidden>Change controls</button>
+        <a class="action gold" id="new" href="/" hidden>Start a new ring</a>
       </div>
-      <p class="lbp-msg" id="lbp-msg" role="status" hidden></p>
-      <p class="acct-btns lbp-retry" id="lbp-retry" hidden><button class="btn btn-sm is-tall" id="btn-lbp-retry">Try again</button></p>
-      <p class="share-foot lbp-foot" id="lbp-foot" hidden><span>This is what other players see.</span><button class="share-lnk is-quiet" id="btn-lbp-mine" type="button">Your stats</button></p>
-    </div>
-  </div>
-</div>
-
-<!-- ============================================== TITLE ============================================== -->
-<section class="screen menu-glass" id="screen-title" data-screen="title" hidden>
-  <!-- Settings from the menu (NOTES 181): the same card as the hamburger's, with the rows that need a court hidden (.settings.is-menu) -->
-  <button class="btn btn-icon menu-set title-set" id="btn-title-set" aria-label="Settings" aria-expanded="false" aria-controls="settings" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
-  <div class="menu-body" style="gap:var(--s-6)">
-    <div class="logo" data-fit>
-      <h1 class="logo-mark" style="font-size:clamp(3rem,8vw,6.2rem)"><span class="lg-a">Ping P</span><span class="logo-ball"><span class="vh">o</span></span><span class="lg-b">ng</span></h1>
-      <p class="logo-tag">Phone pickleball · 1v1 &amp; 2v2</p>
-    </div>
-    <div class="title-prompt" data-fit>
-      <span class="room-chip" id="title-room" hidden>Joining court <b id="title-room-code"></b><span id="title-room-spec"></span></span>
-      <button class="btn btn-xl is-focus" id="btn-start">Play</button>
-      <p class="t-note" id="title-note">or swing your paddle to start</p>
-    </div>
-    <div class="panel panel-sm safety" id="safety" data-fit>
-      <svg class="safety-icon" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="33" fill="#eaf6fc" stroke="#a9e0f6" stroke-width="2.5"/><g class="art-line" style="stroke-width:3.6"><circle cx="36" cy="21" r="5.5"/><path d="M36 28v17M36 45l-7 13M36 45l7 13M24 31l12 4 12-4"/></g><g class="art-accent" style="stroke-width:3.2"><path d="M13 30a24 24 0 0 0 0 16M59 30a24 24 0 0 1 0 16"/></g></svg>
-      <div>
-        <h3>Clear some space</h3>
-        <p>Check behind you before you swing. Hold your paddle tight. It has no strap.</p>
+    </section>
+    <div id="notice"><span class="lock"></span>Camera stays on your device</div>
+  </main>
+  <section id="arena" aria-label="Ring" hidden>
+    <canvas id="ring"></canvas>
+    <div id="hud">
+      <div class="side">
+        <div class="label"><span>YOU</span><span id="myHP">100</span></div>
+        <div class="meter"><div class="damage"></div><div class="hp"></div></div>
+        <div class="energy"><div></div></div>
+      </div>
+      <div id="timer">1:00</div>
+      <div class="side rival">
+        <div class="label"><span>RIVAL</span><span id="theirHP">100</span></div>
+        <div class="meter"><div class="damage"></div><div class="hp"></div></div>
+        <div class="energy"><div></div></div>
       </div>
     </div>
-  </div>
-  <footer class="menu-foot menu-foot-note title-foot"><span class="foot-links"><a class="foot-link" href="/how-to-play.html" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()">How to play</a><a class="foot-link foot-legal" href="/privacy.html" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()">Privacy</a><a class="foot-link foot-legal" href="/terms.html" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()">Terms</a><a class="foot-link foot-credit" href="https://www.youtube.com/@GwammMusic" target="_blank" rel="noopener" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()">Music: Into the Blue by Gwamm Music</a></span>
-    <!-- the Product Hunt badge (NOTES 182): in the bottom right corner just above the footer (NOTES 184), on the title and every lobby view (NOTES 186). The picture comes from our own server (/ph-badge.svg, a cached copy of Product Hunt's live one); Product Hunt is only reached by clicking it -->
-    </footer>
-</section>
-
-<!-- ============================================== LOBBY ============================================== -->
-<section class="screen menu-glass" id="screen-lobby" data-screen="lobby" hidden>
-  <header class="menu-head">
-    <button class="btn btn-sm btn-back" data-back><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>Back</button>
-    <span class="menu-title" id="lobby-title">Play</span>
-    <div class="head-end"><span class="lobby-online" id="lobby-online" hidden></span><button class="btn btn-sm head-acct" id="btn-head-acct" hidden><i class="head-acct-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.7-4.6 3.6-7 7.5-7s6.8 2.4 7.5 7"/></svg></i><span class="head-acct-em" id="head-acct-em" hidden></span><span class="head-acct-col"><span class="head-acct-t" id="head-acct-t">Sign in</span><span class="head-acct-bar" id="head-acct-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progress to the next rank" hidden><i></i></span><span class="head-acct-n" id="head-acct-n" hidden><b id="head-acct-tr">0</b><svg class="cup-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="cup-h" d="M7 5.5H4.5a1 1 0 0 0-1 1V8a4 4 0 0 0 4 4M17 5.5h2.5a1 1 0 0 1 1 1V8a4 4 0 0 1-4 4"/><path class="cup-c" d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0Z"/><path class="cup-s" d="M10.5 14.5h3v3h-3Z"/><rect class="cup-b" x="7" y="17" width="10" height="4" rx="1.2"/><path class="cup-g" d="M9 5.5v3.8a3.2 3.2 0 0 0 1.4 2.6"/></svg></span></span></button><button class="btn btn-icon menu-set" id="btn-lobby-set" aria-label="Settings" aria-expanded="false" aria-controls="settings" data-sfx="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></div>      <!-- the account button, as on any game site (NOTES 151): Sign in, Pick a username, or, signed in with a username, the player card (NOTES 161): the rank emblem, the name and the trophy count, on every lobby view; it opens Your stats. web/profile.js drawAcct / drawChip -->
-  </header>
-  <div class="menu-body">
-    <p class="lobby-down" id="lobby-down" role="status" hidden><span class="light"></span>Can’t reach the game. Trying again<span class="dots-wait"><i></i><i></i><i></i></span></p>
-
-    <!-- the tournament ended under you (ui.tourEnded): a notice, not a dialog. OK or any other view puts it away -->
-    <div class="panel tour-ended" id="tour-ended" role="status" data-fit hidden><div class="notice-icon well"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg></div><div><h2 id="tour-ended-text"></h2><p class="ask-btns"><button class="btn is-tall" id="btn-tour-ended-ok">OK</button></p></div></div>
-
-    <div class="name-row" id="name-row" data-fit><label for="name-input">Name</label><input class="field" id="name-input" maxlength="12" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="btn btn-sm is-tall" id="btn-name-change" hidden>Change</button></div>
-
-    <!-- The home tiles (NOTES 160): big blocks in two rows. Ways to play on top (Quick play, the one blue hero, then Courts and Play a bot), the rest under them (Friends, Your stats, Leaderboard), each with its own accent colour. The layout is keyed on
-         .tiles[data-n] written by ui.tilesFit() from the visible count, never on :has(nth-child): Friends, Your stats and Leaderboard show only where the server keeps stats -->
-    <div class="lobby-view lobby-home" id="lobby-home" data-view="home">
-      <!-- A phone's home (NOTES 149): a phone cannot be the screen and the paddle at once, so here it is only ever the paddle. The code the computer shows
-           opens /pad.html?k=CODE (ui.js); the tiles below keep what a phone can do: watch, stats, the leaderboard, friends. Hidden off a phone (ui.css .m-only) -->
-      <form class="panel m-pad m-only" id="m-pad" autocomplete="off" aria-labelledby="m-pad-h" data-fit>
-        <svg class="m-pad-art" viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="4" width="20" height="36" rx="5" class="art-fill"/><path class="art-line" d="M21 9h6"/><path class="art-accent" d="M40 12a14 14 0 0 1 0 16M8 12a14 14 0 0 0 0 16"/></svg>
-        <h2 id="m-pad-h">Be the paddle</h2>
-        <p class="m-pad-lead">Open <b>pingpong.mehdi.ch</b> on a computer and press Play. Type the code it shows, or scan its QR code with your camera. <a class="foot-link" href="/how-to-play.html">How to play</a></p>
-        <label class="m-pad-field" id="m-pad-field"><span class="m-pad-pre" aria-hidden="true">P-</span><input class="field" id="m-pad-in" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="8" placeholder="XXXX" aria-label="Paddle code, after P-" aria-describedby="m-pad-err"></label>
-        <button class="btn is-tall" id="m-pad-go" type="submit" disabled>Go</button>
-        <p class="code-err m-pad-err" id="m-pad-err" role="alert"></p>
-      </form>
-      <h2 class="caps m-only m-more">On this phone</h2>
-      <div class="seg seg-sm desk-only" id="match-mode" role="radiogroup" aria-label="Match format" style="justify-self:center;margin-bottom:1rem"><button class="seg-opt" role="radio" aria-checked="true" data-match="1v1">1v1</button><button class="seg-opt" role="radio" aria-checked="false" tabindex="-1" data-match="2v2">2v2</button></div>
-      <div class="tiles" data-fit>
-        <button class="tile is-hero desk-only" id="btn-quick" data-nav data-sfx="start">
-          <svg viewBox="0 0 96 96" aria-hidden="true"><circle class="art-fill" cx="48" cy="48" r="34" style="stroke-width:4.5"/><path class="art-accent-fill" d="M40 33 66 48 40 63Z"/></svg>
-          <b>Quick play</b></button>
-        <button class="tile is-play" id="btn-courts" data-nav>
-          <svg viewBox="0 0 96 96" aria-hidden="true"><rect class="art-fill" x="12" y="18" width="58" height="60" rx="10" style="stroke-width:4.5"/><path class="art-line" d="M12 48h58M41 18v60" style="stroke-width:3"/><circle cx="63" cy="59" r="13" style="fill:#fff;stroke:var(--line);stroke-width:6.5"/><path class="art-accent" d="m73 69 11 11" style="stroke-width:7"/></svg>
-          <b>Courts</b><small class="tile-sub is-off" id="courts-n"></small></button>
-        <button class="tile is-play desk-only" id="btn-bot" data-nav>
-          <svg viewBox="0 0 96 96" aria-hidden="true"><g class="art-fill" style="stroke-width:4.5"><path d="M20 82c2-19 13-27 28-27s26 8 28 27Z"/><circle cx="48" cy="33" r="17"/></g><g class="art-accent" style="stroke-width:5"><path d="M41 34v3M55 34v3"/></g><path class="art-accent" d="M42 69h12" style="stroke-width:6"/></svg>
-          <b>Play a bot</b></button>
-        <!-- Friends (docs/SOCIAL.md 6): two people and a plus. First of the lower row (NOTES 160): its line says who is online, the corner badge counts requests (web/social.js draws both).
-             Shows where accounts are on (sign-in AND the database), like the leaderboard: a guest sees it too, with Sign in to add friends -->
-        <button class="tile" id="btn-friends" data-nav hidden>
-          <svg viewBox="0 0 96 96" aria-hidden="true"><g class="art-fill" style="stroke-width:4.5"><path d="M47 80c1.5-15 10-22 22-22s20.5 7 22 22Z"/><circle cx="69" cy="40" r="12.5"/><path d="M5 82c2-18 12.5-26 27-26s25 8 27 26Z"/><circle cx="32" cy="35" r="15.5"/></g><path class="art-accent" d="M77 9v15M69.5 16.5h15" style="stroke-width:5.5"/></svg>
-          <span class="tile-text"><b>Friends</b><small class="tile-line" id="friends-line"><i class="fr-dot" id="friends-dot" hidden></i><span id="friends-line-text">Sign in to add friends</span></small></span>
-          <small class="tile-sub is-off" id="friends-n"></small></button>
-        <button class="tile" id="btn-profile" data-nav hidden>
-          <svg viewBox="0 0 96 96" aria-hidden="true"><g class="art-fill" style="stroke-width:4.5"><rect x="14" y="52" width="18" height="28" rx="5"/><rect x="39" y="34" width="18" height="46" rx="5"/><rect x="64" y="44" width="18" height="36" rx="5"/></g><path class="art-accent" d="m43 17 5 5 9-10" style="stroke-width:5.5"/></svg>
-          <b>Your stats</b></button>
-        <!-- Leaderboard (NOTES 126): the global boards. A podium with a star over the top step. Shows where the server keeps stats, like Your stats -->
-        <button class="tile" id="btn-leaderboard" data-nav hidden>
-          <svg viewBox="0 0 96 96" aria-hidden="true"><g class="art-fill" style="stroke-width:4.5"><rect x="35" y="40" width="26" height="42" rx="4"/><rect x="10" y="56" width="25" height="26" rx="4"/><rect x="61" y="64" width="25" height="18" rx="4"/></g><path class="art-accent-fill" d="M48 10l4.1 7.6 8.5 1.5-6 6.2 1.2 8.5L48 30.1l-7.8 3.7 1.2-8.5-6-6.2 8.5-1.5Z"/></svg>
-          <b>Leaderboard</b></button>
+    <div id="announce"></div>
+    <div id="streak" hidden></div>
+    <div id="reaction" hidden></div>
+    <div id="move"></div>
+    <div id="tips"></div>
+    <button id="leave" class="minor">Leave ring</button>
+    <div id="results" hidden>
+      <div class="scoreboard">
+        <div class="eyebrow" id="reason"></div>
+        <h2 id="verdict"></h2>
+        <div class="stats" id="stats"></div>
+        <button class="action gold" id="again">Rematch</button>
+        <button class="minor" id="exit">Leave ring</button>
       </div>
     </div>
-
-    <!-- Courts: every public court in one list (search by code, Open | Full), a code to Join or Watch, and making a court or a tournament. docs/COURTS-TOURNEY.md 2.7 -->
-    <div class="panel panel-wide lobby-view courts" id="lobby-courts" data-view="courts" data-fit hidden>
-      <section class="courts-browse" aria-labelledby="courts-h">
-        <h2 class="vh" id="courts-h">Court list</h2>
-        <div class="courts-tools">
-          <label class="search" for="court-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="vh">Search courts by code</span>
-            <input class="field" id="court-search" type="search" placeholder="Search by code" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-controls="room-list"></label>
-          <span class="seg seg-sm courts-seg" id="court-seg" role="radiogroup" aria-label="Show">
-            <button class="seg-opt" role="radio" aria-checked="true" data-filter="open">Open <b class="seg-n" id="n-open">0</b></button><button class="seg-opt" role="radio" aria-checked="false" tabindex="-1" data-filter="full">Full <b class="seg-n" id="n-full">0</b></button></span>
-        </div>
-        <div class="room-wrap court-wrap"><ul class="room-list court-list" id="room-list" aria-label="Courts" aria-busy="true"></ul><div class="room-bar" id="room-bar" hidden><i></i></div>
-          <p class="court-state" id="room-empty" role="status"></p></div>
-      </section>
-      <section class="courts-side">
-        <form class="courts-code" id="lobby-code" autocomplete="off" aria-labelledby="code-h">
-          <h2 class="caps" id="code-h">Have a code?</h2>
-          <div class="code-boxes is-sm" id="code-boxes" role="group" aria-labelledby="code-h">
-            <input class="code-box" maxlength="4" aria-label="Code, 1 of 4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-            <input class="code-box" maxlength="4" aria-label="2 of 4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-            <input class="code-box" maxlength="4" aria-label="3 of 4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-            <input class="code-box" maxlength="4" aria-label="4 of 4" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-          </div>
-          <p class="code-err" id="code-err" role="alert"></p>
-          <p class="t-note code-hint">Paste a code or a link</p>
-          <p class="code-acts"><button class="btn is-tall" id="btn-join" disabled>Join</button><button class="btn is-tall" type="button" id="btn-watch-code" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>Watch</button></p>
-        </form>
-        <hr class="courts-rule">
-        <div class="courts-make">
-          <button class="btn is-tall" id="btn-create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create court</button>
-          <button class="btn is-tall btn-tour" id="btn-tour" aria-describedby="tour-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg><span id="btn-tour-label">Create tournament</span></button>
-          <p class="t-note tour-note" id="tour-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".4"/></svg><span>4 to 16 players</span></p>
-        </div>
-      </section>
+  </section>
+  <aside id="preview" hidden>
+    <div class="feed"><video muted playsinline></video><canvas id="landmarks"></canvas></div>
+    <div class="previewBar">
+      <span id="tracking"></span>
+      <button id="calibrate" title="Recenter tracking (C)" aria-label="Recenter tracking"><svg><use href="#target"/></svg></button>
     </div>
-
-    <!-- A tournament signing up (docs/COURTS-TOURNEY.md 4.6 item 2): the code big enough to read across a room, one tap to share it, who is in, and Start from 4 -->
-    <div class="panel panel-wide lobby-view tour-view" id="lobby-tour" data-view="tour" data-fit hidden>
-      <section class="tour-share" aria-labelledby="tour-code-h">
-        <h2 class="tour-join" id="tour-code-h"><span id="tour-join-at">Join in Courts</span> <small>with code</small></h2>
-        <button class="code-boxes is-static is-huge" id="tour-code" aria-describedby="tour-copied"><span class="code-box"></span><span class="code-box"></span><span class="code-box"></span><span class="code-box"></span></button>
-        <p class="tour-copied" id="tour-copied" role="status">Click the code to copy it</p>
-        <div class="share-link well tour-link-row"><span class="addr" id="tour-link"></span><button class="btn is-tall" id="btn-tour-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span id="tour-copy-label">Copy invite</span></button></div>
-        <p class="t-note tour-rules" id="tour-rules">Knockout. Matches go to 7, the final to 11. With an odd number of players, Matt fills the empty spot.</p>
-      </section>
-      <section class="tour-side" aria-labelledby="tour-n">
-        <p class="tour-n" id="tour-n" aria-live="polite"><b id="tour-n-num">0</b><span>joined<small id="tour-n-of">of 16</small></span></p>
-        <ul class="tour-names" id="tour-names" aria-label="Players"></ul>
-        <p class="tour-why" id="tour-why"></p>
-        <p class="tour-wait" id="tour-wait" hidden><span id="tour-wait-text">Waiting for the host to start</span><span class="dots-wait"><i></i><i></i><i></i></span></p>
-        <p class="tour-full" id="tour-warmfull" role="status" hidden>Warm-up courts are full right now. You’re still in.</p>
-        <div class="tour-acts"><button class="btn is-tall" id="btn-tour-warm"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-24 11 12)"><rect x="5" y="2" width="12" height="13" rx="3.5"/><path d="M11 15v7"/></g></svg><span id="tour-warm-label">Warm up with Matt</span></button><button class="btn is-tall tour-start" id="btn-tour-start" disabled aria-describedby="tour-why"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg><span id="tour-start-label">Start tournament</span></button></div>
-        <div class="tour-leave"><button class="btn btn-sm is-tall btn-quiet" id="btn-tour-leave">Leave tournament</button>
-          <p class="tour-confirm" id="tour-confirm" hidden><span id="tour-confirm-q">Leave? The next player becomes host.</span><button class="btn btn-sm is-tall btn-danger" id="btn-tour-leave-yes">Leave</button><button class="btn btn-sm is-tall" id="btn-tour-leave-no">Stay</button></p></div>
-      </section>
-    </div>
-
-    <!-- The bracket between rounds (docs/COURTS-TOURNEY.md 4.6 item 9): one column per round, your path lit, live matches to Watch. One round at a time (tabs) on a narrow window -->
-    <div class="panel panel-wide lobby-view bracket-view" id="lobby-bracket" data-view="bracket" data-fit hidden>
-      <div class="br-head"><p class="br-you" id="br-you" role="status"></p><p class="br-next" id="br-next" hidden><span id="br-next-text"></span><span class="rematch-bar br-bar" id="br-bar"><i></i></span></p></div>
-      <span class="seg seg-sm br-tabs" id="br-tabs" role="radiogroup" aria-label="Round"></span>
-      <div class="bracket" id="bracket" tabindex="-1" aria-label="Bracket"></div>
-      <div class="br-foot"><button class="btn btn-sm is-tall btn-quiet" id="btn-br-leave">Leave tournament</button></div>
-    </div>
-
-    <div class="panel panel-narrow lobby-view" id="lobby-create" data-view="create" data-fit hidden>
-      <div class="seg seg-sm" id="create-match-mode" role="radiogroup" aria-label="Match format" style="justify-self:center;margin-bottom:1rem"><button class="seg-opt" role="radio" aria-checked="true" data-match="1v1">1v1</button><button class="seg-opt" role="radio" aria-checked="false" tabindex="-1" data-match="2v2">2v2</button></div>
-      <div class="seg" id="seg" role="radiogroup" aria-label="Court type">
-        <button class="seg-opt" role="radio" aria-checked="true" data-public="1">Public</button>
-        <button class="seg-opt" role="radio" aria-checked="false" tabindex="-1" data-public="0">Private</button>
-      </div>
-      <p class="t-note" id="seg-note">Shows in the court list</p>
-      <button class="btn btn-lg" id="btn-create-go">Create</button>
-    </div>
-
-    <div class="panel panel-narrow lobby-view" id="lobby-share" data-view="share" data-fit hidden>
-      <p class="caps">Court code</p>
-      <div class="code-boxes is-static" id="share-code" aria-live="polite"><span class="code-box"></span><span class="code-box"></span><span class="code-box"></span><span class="code-box"></span></div>
-      <div class="share-link well" id="share-row"><span class="addr" id="share-link"></span><div class="copy-menu" id="copy-menu"><button class="btn btn-sm" id="btn-copy" aria-haspopup="menu" aria-expanded="false"><span id="copy-label">Copy link</span><span class="copy-caret" aria-hidden="true"></span></button>
-        <div class="copy-drop" role="menu"><button class="copy-opt" role="menuitem" data-copy="play"><svg class="copy-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="13.5" rx="5"/><path d="M12 15.5v6.5"/></svg><span class="copy-txt"><b>Player link</b><small>Joins the court to play</small></span></button><button class="copy-opt" role="menuitem" data-copy="watch"><svg class="copy-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg><span class="copy-txt"><b>Viewer link</b><small>Watches as a spectator</small></span></button></div></div></div>
-      <button class="btn btn-lg" id="btn-share-go">Start</button>
-    </div>
-
-    <div class="panel panel-mid lobby-view" id="lobby-bot" data-view="bot" data-fit hidden>
-      <h2 class="caps" id="bot-title">Select difficulty</h2>
-      <div class="bot-levels" id="bot-levels" role="group" aria-labelledby="bot-title"><button class="btn btn-lg" id="btn-bot-0" data-sfx="start" data-level="0"><b>Rookie</b><small>Slow and forgiving</small></button><button class="btn btn-lg" id="btn-bot-1" data-sfx="start" data-level="1"><b>Club</b><small>Medium pace, some mistakes</small></button><button class="btn btn-lg" id="btn-bot-3" data-sfx="start" data-level="3"><b>Tour</b><small>Quick, few mistakes</small></button><button class="btn btn-lg" id="btn-bot-2" data-sfx="start" data-level="2"><b>Pro</b><small>Fast and accurate</small></button></div>
-    </div>
-
-    <!-- Ranks: every medal there is to win, drawn by ui.js drawRanks from the last rank the page knows (ui.rankCrest sets it from /api/stats). Opened from the crest
-         on Your stats; Back returns there (docs/TROPHIES.md 4) -->
-    <div class="panel panel-wide lobby-view ranks-view" id="lobby-ranks" data-view="ranks" data-fit hidden>
-      <p class="ranks-lead">Win games to earn trophies. A win against a person is worth about 30; a loss costs 6 in Bronze and more at each rank, up to 34 in Pro; a win against Matt at your rank’s level or harder pays a few. Bronze to Platinum are never lost once reached.</p>
-      <ol class="ranks-grid" id="ranks-grid" aria-label="All ranks"></ol>
-      <p class="t-note ranks-note">Every 50 trophies is a division, and three divisions make a rank. Diamond and above can drop, never below Platinum. Pro has no divisions: Pro players are placed by the global leaderboard.</p>
-    </div>
-
-    <!-- Global leaderboard (NOTES 126): three boards of counted results, the top 100 of every signed-in player with a username who has not turned
-         Show me on the global leaderboard off. Drawn by web/profile.js (showBoard) from GET /api/leaderboard; the You bar from /api/stats places.
-         Every row is a button that opens that player's profile card, #lbp-card (NOTES 140) -->
-    <div class="panel panel-wide lobby-view lb-view" id="lobby-leaderboard" data-view="leaderboard" data-fit hidden>
-      <p class="lb-scope"><svg class="lb-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.7 5.6 3.7 9s-1.3 6.4-3.7 9M12 3c-2.4 2.6-3.7 5.6-3.7 9s1.3 6.4 3.7 9"/></svg><b>Global</b><span>All signed-in players, every country</span></p>
-      <span class="seg seg-sm lb-tabs" id="lb-tabs" role="radiogroup" aria-label="Leaderboard">
-        <button class="seg-opt" role="radio" aria-checked="true" data-board="rally">Longest rally</button><button class="seg-opt" role="radio" aria-checked="false" tabindex="-1" data-board="trophies">Trophies</button><button class="seg-opt" role="radio" aria-checked="false" tabindex="-1" data-board="streak">Win streak</button></span>
-      <p class="lb-what" id="lb-what">Trophies</p>
-      <div class="lb-wrap"><ol class="lb-list" id="lb-list" aria-labelledby="lb-what" aria-busy="true"></ol><p class="lb-state" id="lb-state" data-cup role="status" hidden></p></div>
-      <div class="lb-you" id="lb-you" hidden><span class="lb-rank" id="lb-you-rank"></span><span class="lb-you-text"><b>You</b><small id="lb-you-cap" data-cup></small></span><span class="lb-v" id="lb-you-v"></span><button class="btn btn-sm is-tall lb-you-go" id="btn-lb-go" hidden></button></div>
-      <button class="set-row set-switch lb-show" id="tog-lb-show" role="switch" aria-checked="true" hidden><span>Show me on the global leaderboard</span><i></i></button>
-    </div>
-
-    <!-- Friends (docs/SOCIAL.md 6, 8): search, requests in and out, the friends list with who is online. web/social.js builds the panel inside (the same one as the in-game card's) -->
-    <div class="panel panel-mid lobby-view fr-view" id="lobby-friends" data-view="friends" data-fit hidden></div>
-
-    <!-- Your stats (docs/ACCOUNTS.md 9.4): the player card, drawn by web/profile.js. Numbers and icons only, no coaching lines or captions that repeat a label (NOTES 158): how ranks work lives on the Ranks page, opened by the crest or the (i) beside the rank. The hero (the rank crest, trophies, the next step, the trophy road, streak; docs/TROPHIES.md 4), the Matt badge (the toughest level beaten, and a chip a level with its record: any level can be played at any time, so it is a badge, not a road), the people strip, the play row (return rate and six figures from profile.play, docs/SHARE.md 3) and three number tiles; Share card in the header opens #share-card. The tile and this view show only where the server keeps stats -->
-    <div class="panel panel-wide lobby-view pf-view st" id="lobby-profile" data-view="profile" data-fit hidden>
-      <div class="pf-head">
-        <p class="pf-who"><span class="pf-name-row"><b id="pf-name">Guest</b><button class="btn btn-icon pf-edit" id="btn-pf-rename" aria-label="Change username" title="Change username" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3ZM13.5 8.5l3 3"/></svg></button></span><small id="pf-sub">Stats saved on this device</small><small class="pf-notice" id="pf-notice" hidden>Delete them any time on the <a class="foot-link" href="/privacy.html#your-data" target="_blank" rel="noopener" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()">Privacy Policy</a> page.</small></p>
-        <div class="pf-acct" id="pf-acct" hidden>
-          <button class="btn is-tall g-btn pf-signin" id="btn-pf-signin" hidden><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span><b>Sign in with Google</b><small>Keep your stats on every device</small></span></button>
-          <button class="btn btn-sm is-tall pf-signout" id="btn-pf-signout" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg><span>Sign out</span></button>
-          <button class="btn btn-sm is-tall pf-share" id="btn-pf-share" title="Share card" aria-label="Share card" hidden><i class="pf-share-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V3.5M7.5 8 12 3.5 16.5 8M6 11.5v6.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6.5"/></svg></i></button>
-        </div>
-      </div>
-      <p class="pf-msg" id="pf-msg" role="status" hidden></p>
-      <section class="st-hero well" aria-label="Rank and streak">
-        <div class="st-crest is-bronze" id="st-crest"><i class="st-rays" aria-hidden="true"></i><div class="st-disc"><svg class="st-star" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l6.2 12.6 13.8 2-10 9.8 2.4 13.8L24 35.6 11.6 42.2 14 28.4 4 18.6l13.8-2Z"/></svg><svg class="st-crown" viewBox="0 0 32 24" aria-hidden="true"><path d="M3 20 5 6l7 7 4-10 4 10 7-7 2 14Z"/></svg></div></div>
-        <div class="st-rank">
-          <div class="st-rank-row"><h2 class="st-rank-name" id="st-rank">Bronze</h2><button class="st-place" id="st-place" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.7 5.6 3.7 9s-1.3 6.4-3.7 9M12 3c-2.4 2.6-3.7 5.6-3.7 9s1.3 6.4 3.7 9"/></svg><b id="st-place-n"></b></button><button class="st-info" id="btn-st-info" aria-label="How ranks work" title="How ranks work"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.25"/></svg></button></div>
-          <p class="st-rank-cap"><b id="st-trophies">0</b><svg class="cup-ic" viewBox="0 0 24 24" role="img" aria-label="trophies"><path class="cup-h" d="M7 5.5H4.5a1 1 0 0 0-1 1V8a4 4 0 0 0 4 4M17 5.5h2.5a1 1 0 0 1 1 1V8a4 4 0 0 1-4 4"/><path class="cup-c" d="M6.5 3h11v6.5a5.5 5.5 0 0 1-11 0Z"/><path class="cup-s" d="M10.5 14.5h3v3h-3Z"/><rect class="cup-b" x="7" y="17" width="10" height="4" rx="1.2"/><path class="cup-g" d="M9 5.5v3.8a3.2 3.2 0 0 0 1.4 2.6"/></svg> <span id="st-rank-cap" data-cup></span><small class="st-next" id="st-next" hidden>10 to Gold III</small></p>
-          <div class="st-rank-bar" role="progressbar" id="st-rank-bar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progress to the next rank"><i></i></div>
-          <small class="st-best" id="st-best" hidden></small>
-        </div>
-        <div class="st-streak" id="st-streak" role="img" aria-label="Win streak: 0" title="Win streak">
-          <div class="st-ribbon"><svg class="st-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.2 2.2-4.2 0 2 1 3.2 2.3 3.2 0-3.5-1-5.5 1-9.5Z"/></svg><b id="st-streak-n">0</b></div>
-        </div>
-        <!-- the trophy road (docs/TROPHIES.md 4, ui.rankCrest): the eight medals under the streak, reached ones lit, the current one ringed, the rest dimmed, each titled with its floor. In the streak's column so the card still fits 1280x800 whole (NOTES 145) -->
-        <ol class="st-road" id="st-road" aria-label="Ranks"></ol>
-      </section>
-      <section class="st-matt" id="pf-matt" aria-labelledby="pf-matt-h">
-        <div class="st-mbadge is-none" id="st-mbadge"><i class="st-mdisc"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.25" r="4.25"/><path d="M5 20.5c.5-4.75 3.25-6.75 7-6.75s6.5 2 7 6.75Z"/><path d="M10.25 8.5v.75M13.75 8.5v.75M10.5 17.25h3" style="stroke-width:2.5"/></svg></i></div>
-        <div class="st-mtext"><h2 class="caps" id="pf-matt-h">Highest Matt level passed</h2><p class="st-mbest" id="st-mbest">None yet</p><small id="st-mcap"></small></div>
-        <ul class="st-mlevels" id="pf-rungs" aria-label="Your record against Matt at each level"></ul>
-      </section>
-      <section class="st-people" id="pf-human" aria-labelledby="pf-human-h">
-        <h2 class="caps" id="pf-human-h"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6 6 0 0 1 3.5 6.5"/></svg>Online multiplayer</h2>
-        <p class="st-wl"><b class="is-me" id="st-w">0</b><i></i><b class="is-them" id="st-l">0</b><small>W-L</small></p>
-        <div class="st-bar" id="st-bar" style="--w:0%"><i></i><i></i><span class="st-bar-l" id="st-bar-l" hidden></span><span class="st-bar-r" id="st-bar-r" hidden>Points <b id="st-pts"></b></span></div>
-        <p class="st-chips" id="st-chips" hidden><span class="st-chip" id="st-hchip" role="img" title="Win streak"><svg class="st-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.2 2.2-4.2 0 2 1 3.2 2.3 3.2 0-3.5-1-5.5 1-9.5Z"/></svg><b id="st-hstreak">0</b></span><span class="st-chip">Best <b id="st-hbest">0</b></span></p>
-      </section>
-      <section class="st-play" id="pf-play" aria-labelledby="pf-play-h" hidden>
-        <div class="st-ret" id="st-ret">
-          <div class="st-ring is-zero" id="st-ring" style="--p:0" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" pathLength="100"/><circle class="st-ring-on" cx="22" cy="22" r="18" pathLength="100"/></svg><svg class="st-ring-ic" viewBox="0 0 24 24"><path d="M9.5 14.5 4.5 9.5l5-5M4.5 9.5h10a5 5 0 0 1 0 10H11"/></svg></div>
-          <div class="st-ret-text"><h2 class="caps" id="pf-play-h">Return rate</h2><p class="st-ret-n"><b id="st-ret-pct" hidden></b><small id="st-ret-cap"></small></p></div>
-        </div>
-        <dl class="st-figs" id="st-figs">
-          <div class="st-fig" id="st-f-winners" title="Points won with a shot they never touched"><dt>Winners</dt><dd>0</dd></div>
-          <div class="st-fig" id="st-f-aces" title="Serves they never touched"><dt>Aces</dt><dd>0</dd></div>
-          <div class="st-fig" id="st-f-smashes" title="Overhead smashes"><dt>Smashes</dt><dd>0</dd></div>
-          <div class="st-fig" id="st-f-hits" title="Every ball you hit, serves included"><dt>Total hits</dt><dd>0</dd></div>
-          <div class="st-fig" id="st-f-points" title="Percent of points won, against Matt and people"><dt>Points won</dt><dd>0%</dd></div>
-          <div class="st-fig" id="st-f-time" title="Time in matches"><dt>On court</dt><dd>0m</dd></div>
-        </dl>
-      </section>
-      <section class="st-tiles" id="pf-bests" aria-labelledby="pf-bests-h">
-        <h2 class="caps" id="pf-bests-h" hidden>Personal bests</h2>
-        <div class="st-tile" id="st-t-titles"><p class="caps">Tournaments won</p><i class="st-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg></i><p class="st-num"><b>0</b><small hidden></small></p></div>
-        <div class="st-tile" id="st-t-rally"><p class="caps">Longest rally</p><i class="st-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.5" width="11" height="13" rx="5.5"/><path d="M10 15.5v6"/><circle cx="19" cy="17.5" r="2.5"/></svg></i><p class="st-num"><b>0</b> <small hidden>hits</small></p><p class="st-cap"></p></div>
-        <div class="st-tile" id="st-t-speed"><p class="caps">Fastest swing</p><i class="st-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4.5-6"/><circle cx="12" cy="17" r="1.25"/></svg></i><p class="st-num"><b>0</b><small hidden>°/s</small></p><p class="st-cap"></p></div>
-      </section>
-    </div>
-
-    <!-- a full court offers a place to watch. Opens over the lobby; the rest of the lobby is inert meanwhile -->
-    <div class="panel notice ask" id="ask-watch" role="alertdialog" aria-labelledby="ask-title" data-fit hidden>
-      <div class="notice-icon well"><svg viewBox="0 0 68 68" aria-hidden="true"><g class="art-line" style="stroke-width:4.5"><path d="M6 34s10-17 28-17 28 17 28 17-10 17-28 17S6 34 6 34Z"/></g><circle cx="34" cy="34" r="8" fill="none" stroke="#34beed" stroke-width="4.5"/></svg></div>
-      <div>
-        <h2 id="ask-title">Court is full. Watch instead?</h2>
-        <p class="ask-btns"><button class="btn" id="btn-watch-yes">Yes</button><button class="btn" id="btn-watch-no">No</button></p>
-      </div>
-    </div>
-  </div>
-  <footer class="menu-foot"><span class="foot-links foot-pages"></span><span class="foot-agree">By playing you agree to the <a class="foot-link" href="/terms.html">Terms</a> and <a class="foot-link" href="/privacy.html">Privacy Policy</a>. Under 18? Ask a parent first.</span>
-    <!-- the Product Hunt badge again (NOTES 186): every menu page has it in the same corner, above its footer -->
-
-    <ul class="keyhints-inline"><li><span class="keycap">Esc</span>Back</li><li><span class="keycap">F</span>Full screen</li></ul></footer>
-</section>
-
-<!-- ============================================== CONNECT ============================================== -->
-<section class="screen menu-bg" id="screen-connect" data-screen="connect" hidden>
-  <header class="menu-head"><button class="btn btn-sm btn-back" data-back hidden><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span class="back-text">Back</span></button><span class="menu-title">Getting ready</span><div class="head-end"><a class="btn btn-icon conn-help" id="btn-conn-help" href="/how-to-play.html" target="_blank" rel="noopener" aria-label="How to play" title="How to play" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.25"/></svg></a></div></header>
-  <div class="menu-body">
-    <div class="panel panel-mid" data-fit>
-      <h2 class="t-title" id="connect-title" style="margin-bottom:1.5rem">Connect your phone</h2>
-      <div class="seg seg-paddle" id="paddle-seg" role="radiogroup" aria-label="Your paddle" hidden>
-        <button class="seg-opt" role="radio" aria-checked="true" data-paddle="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 5.5h3"/><path d="M11 18.5h2"/></svg>Phone</button>
-
-      </div>
-      <div class="pad-pair" id="pad-pair" hidden>
-        <div class="pad-qr" id="pad-qr" role="img" aria-label="QR code that opens the paddle page on your phone"></div>
-        <div class="pad-how">
-          <h3>Your phone is the paddle</h3>
-          <ol><li>Point your phone’s camera at the code.</li><li>Tap <b>Start</b>, then hold the phone like a paddle handle, edge up.</li></ol>
-          <p class="pad-alt">No camera? Open <b>pingpong.mehdi.ch/pad</b> on the phone and type <b class="pad-code" id="pad-code"></b></p>
-        </div>
-      </div>
-      <ul class="status-list">
-        <li class="status-row is-wait" id="row-airpod"><span class="light light-lg"></span><b class="status-name" id="row-airpod-name">Phone</b><span class="status-text" id="row-airpod-text">Scan the code with your phone’s camera.</span><em class="status-state" id="row-airpod-state">Waiting</em></li>
-        <li class="status-row is-wait" id="row-game"><span class="light light-lg"></span><b class="status-name">Game</b><span class="status-text" id="row-game-text">Finding the game</span><em class="status-state" id="row-game-state">Waiting</em></li>
-        <li class="status-row is-wait" id="row-camera" hidden><span class="light light-lg"></span><b class="status-name">Camera</b><span class="status-text" id="row-camera-text">Allow the camera so stepping moves you on court.</span><button class="btn btn-sm cam-on" id="btn-cam-on" hidden>Turn on</button><em class="status-state" id="row-camera-state">Waiting</em></li>
-      </ul>
-      <p class="pad-alt">Follow the two calibration steps on this screen. Your phone moves and swings the paddle.</p>
-    </div>
-  </div>
-  <footer class="menu-foot"><span id="connect-foot"><span id="connect-foot-text">iPhone or Android. Nothing to install.</span></span><ul class="keyhints-inline"><li><span class="keycap">F</span>Full screen</li></ul></footer>
-</section>
-
-<!-- ============================================== CAMERA PRIMER (NOTES 94): once, before the first camera request, so the browser's question never comes out of nowhere ============================================== -->
-<!-- #cam-card[data-view]: ask (why, privacy, what happens) | wait (the browser is asking) | help (blocked, no camera, busy: how to fix it). ui.js camPrimer() fills it -->
-<section class="screen menu-bg" id="screen-camera" data-screen="camera" hidden>
-  <header class="menu-head"><button class="btn btn-sm btn-back" data-back hidden><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span class="back-text">Back</span></button><span class="menu-title">Getting ready</span></header>
-  <div class="menu-body cam-body">
-    <div class="panel panel-mid cam-card" id="cam-card" data-view="ask" role="region" aria-labelledby="cam-title" data-fit>
-      <div class="cam-art well" aria-hidden="true">
-        <svg viewBox="0 0 240 100">
-          <g class="cam-laptop"><rect class="art-fill" x="22" y="14" width="96" height="62" rx="7"/><rect x="31" y="23" width="78" height="44" rx="3" fill="#eaf6fc" stroke="none"/><path class="art-line" d="M10 84h120"/><circle cx="70" cy="18.5" r="2.6" fill="#34beed" stroke="none"/></g>
-          <path class="art-faint" d="M74 20 168 22M74 20 168 90"/>
-          <g class="cam-you"><circle class="art-skin" cx="190" cy="30" r="8"/><path class="art-line" d="M190 40v22M190 62l-8 18M190 62l8 18M177 47l13 5 13-5"/></g>
-          <g class="art-accent cam-steps-l" style="stroke-width:5"><path d="M160 58h-14M152 51l-7 7 7 7"/></g><g class="art-accent cam-steps-r" style="stroke-width:5"><path d="M220 58h14M228 51l7 7-7 7"/></g>
-        </svg>
-      </div>
-      <h2 class="t-title" id="cam-title">Let the game see where you stand</h2>
-      <p class="t-lead" id="cam-lead">Ping Pong uses this computer’s webcam, not your phone, to see where you are. Step left or right and your player moves with you.</p>
-      <ul class="cam-points">
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M12 8.5v6M12 14.5l-3 6M12 14.5l3 6M8 11h8M4.5 10 2 12.5 4.5 15M19.5 10l2.5 2.5-2.5 2.5"/></svg><div><b>Why it’s needed</b><span>Stepping moves you on court. Without the camera, the game runs you to the ball and you only swing.</span></div></li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2"/></svg><div><b>Stays on this computer</b><span>The video is read in this browser and never recorded, saved or sent anywhere. Only where you stand goes to the game, as your player’s position.</span></div></li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 10.5l2.8 2.8L16 8M9 21h6"/></svg><div><b>Your browser will ask</b><span>Press <b>Allow</b> when it does. To play without it later, pick Auto in Settings, under Move.</span></div></li>
-      </ul>
-      <div class="cam-help" id="cam-help" hidden>
-        <div class="cam-how" data-for="chrome"><h3>In Chrome</h3><ol><li>Click the icon at the left of the address bar.</li><li>Turn <b>Camera</b> on, or open <b>Site settings</b> and set Camera to <b>Allow</b>.</li><li>Come back here and press <b>Try again</b>.</li></ol></div>
-        <div class="cam-how" data-for="edge"><h3>In Edge</h3><ol><li>Click the icon at the left of the address bar.</li><li>Open <b>Permissions for this site</b> and set Camera to <b>Allow</b>.</li><li>Come back here and press <b>Try again</b>.</li></ol></div>
-        <div class="cam-how" data-for="safari"><h3>In Safari</h3><ol><li>In the menu bar, choose <b>Safari</b> &gt; <b>Settings for <span class="cam-host">pingpong.mehdi.ch</span></b>.</li><li>Set Camera to <b>Allow</b>.</li><li>Come back here and press <b>Try again</b>.</li></ol></div>
-        <div class="cam-how" data-for="firefox"><h3>In Firefox</h3><ol><li>Click the crossed-out camera icon in the address bar.</li><li>Next to <b>Use the camera</b>, click the <b>×</b> beside Blocked.</li><li>Come back here and press <b>Try again</b>.</li></ol></div>
-        <div class="cam-how" data-for="mac"><h3>On a Mac</h3><ol><li>Open <b>System Settings</b> &gt; <b>Privacy &amp; Security</b> &gt; <b>Camera</b>.</li><li>Turn on <b class="cam-browser">your browser</b>.</li><li>If it says so, quit the browser and open it again.</li></ol></div>
-        <div class="cam-how" data-for="win"><h3>On Windows</h3><ol><li>Open <b>Settings</b> &gt; <b>Privacy &amp; security</b> &gt; <b>Camera</b>.</li><li>Turn on <b>Camera access</b> and <b>Let desktop apps access your camera</b>.</li><li>Come back here and press <b>Try again</b>.</li></ol></div>
-        <div class="cam-how" data-for="ios"><h3>On an iPad</h3><ol><li>Open the <b>Settings</b> app, then <b>Apps</b> &gt; <b class="cam-browser">your browser</b> &gt; <b>Camera</b>.</li><li>Choose <b>Allow</b>.</li><li>Come back here and reload the page.</li></ol></div>
-        <details class="cam-more" id="cam-more"><summary>Using something else?</summary><div class="cam-more-list" id="cam-more-list"></div></details>
-      </div>
-      <p class="cam-btns"><button class="btn is-focus" id="btn-cam-allow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h8A2.5 2.5 0 0 1 16 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 15.5Z"/><path d="m16 10.5 5-3v9l-5-3"/></svg><span>Allow camera</span></button><button class="btn is-focus" id="btn-cam-retry" hidden>Try again</button><button class="btn btn-sm cam-skip" id="btn-cam-skip">Play without camera</button></p>
-      <p class="t-note cam-alt" id="cam-alt">Without the camera, Ping Pong plays in <b>Auto</b>: the game runs you to the ball and you just swing.</p>
-      <p class="t-note cam-note" id="cam-note" aria-live="polite"></p>
-    </div>
-  </div>
-  <footer class="menu-foot"><span>Only where you stand goes to the game. The video never leaves this computer.</span><ul class="keyhints-inline"><li><span class="keycap">F</span>Full screen</li></ul></footer>
-</section>
-
-<!-- ============================================== CALIBRATE ============================================== -->
-<section class="screen menu-bg" id="cal" data-screen="calibrate" hidden>
-  <header class="menu-head"><button class="btn btn-sm btn-back" data-back hidden><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span class="back-text">Back</span></button><span class="menu-title">Calibration</span></header>
-  <div class="menu-body">
-    <ol class="steps" id="steps"><li id="st1" class="is-on"><i>1</i>Hold still</li><li id="st2"><i>2</i>Tip up</li></ol>
-    <div class="panel panel-cal" id="calcard" data-fit>
-      <h2 class="t-title" id="calh">Hold still</h2>
-      <p class="t-lead" id="calp">Hold the phone edge up, top end pointing at the screen.</p>
-      <div class="well cal-art" id="calart">
-        <!-- one drawing, two poses: #art-hold (level) and #art-tilt (tipped up about the wrist) -->
-        <svg viewBox="0 -4 470 240" aria-hidden="true">
-          <defs>
-            <g id="grip-face" style="visibility:var(--pod,visible)"><path class="art-ghost" d="M186 150c0-16 8-28 22-37 20-13 44-21 68-21 34 0 54 24 54 58s-20 58-54 58c-24 0-48-8-68-21-14-9-22-21-22-37Z"/></g>
-            <g id="grip-hand">
-              <g style="visibility:var(--pod,visible)"><rect class="art-fill" x="116" y="141" width="40" height="18" rx="9"/>
-              <ellipse class="art-fill" cx="166" cy="146" rx="21" ry="25"/><circle cx="175" cy="140" r="5" fill="#5b6670" stroke="none"/></g>
-              <g style="visibility:var(--phone,hidden)"><!-- held edge up: we see the phone's whole back, top end toward the screen, the camera bar across that end -->
-                <rect class="art-fill" x="62" y="104" width="202" height="92" rx="18"/><path d="M76 112h60" stroke="#eaf6fc" stroke-width="4" stroke-linecap="round"/>
-                <rect x="200" y="108" width="60" height="84" rx="14" fill="#e4ebf0" stroke="#5b6670" stroke-width="3.5"/><circle cx="216" cy="127" r="10" fill="#5b6670" stroke="none"/><circle cx="244" cy="127" r="10" fill="#5b6670" stroke="none"/><circle cx="230" cy="152" r="10" fill="#5b6670" stroke="none"/><circle cx="216" cy="127" r="5" fill="#2c3640" stroke="none"/><circle cx="244" cy="127" r="5" fill="#2c3640" stroke="none"/><circle cx="230" cy="152" r="5" fill="#2c3640" stroke="none"/><circle cx="214" cy="125" r="1.6" fill="#fff" stroke="none" opacity=".8"/><circle cx="242" cy="125" r="1.6" fill="#fff" stroke="none" opacity=".8"/><circle cx="228" cy="150" r="1.6" fill="#fff" stroke="none" opacity=".8"/><circle cx="216" cy="180" r="4.5" fill="#f6e7b0" stroke="#5b6670" stroke-width="2"/><circle cx="244" cy="180" r="3.5" fill="#5b6670" stroke="none"/></g>
-              <rect class="art-skin" x="58" y="112" width="74" height="80" rx="26"/>
-              <rect class="art-skin" x="66" y="126" width="17" height="56" rx="8.5"/><rect class="art-skin" x="83" y="124" width="17" height="60" rx="8.5"/><rect class="art-skin" x="100" y="124" width="17" height="58" rx="8.5"/><rect class="art-skin" x="117" y="127" width="16" height="52" rx="8"/>
-              <rect class="art-skin" x="74" y="104" width="70" height="22" rx="11" transform="rotate(-6 74 115)"/>
-            </g>
-          </defs>
-          <g id="art-screen"><path class="art-fill" d="M374 206h72a5 5 0 0 1 0 10h-72a5 5 0 0 1 0-10Z"/><path class="art-line" style="stroke-width:9" d="M444 203 460 116"/><text x="412" y="233">Screen</text></g>
-          <path class="art-skin" d="M-14 126H66V184H-14"/>
-          <g id="art-hold">
-            <use href="#grip-face"/><use href="#grip-hand"/>
-            <path class="art-faint" style="visibility:var(--pod,visible)" d="M342 150H436"/><g style="visibility:var(--phone,hidden)"><path class="art-accent" d="M176 96V70M166 80l10-10 10 10"/><text x="194" y="86" style="text-anchor:start">Edge up</text></g><path class="art-faint" style="visibility:var(--phone,hidden)" d="M282 150H436"/>
-          </g>
-          <g id="art-tilt" hidden>
-            <g opacity=".28"><use href="#grip-hand"/></g>
-            <g transform="rotate(-30 95 152)"><use href="#grip-face"/><use href="#grip-hand"/></g>
-            <g id="art-arrow" class="art-nudge"><path class="art-accent" d="M359.6 138A265 265 0 0 0 329 27.6"/><path class="art-accent-fill" d="M320.5 11.7 338.7 22.4 319.3 32.8Z"/></g>
-          </g>
-        </svg>
-      </div>
-      <div class="cal-progress">
-        <div class="cal-bar" id="cal-bar"><i></i></div>
-        <span class="cal-count" id="cal-count"><b id="cal-num">5</b>
-          <svg id="cal-up" viewBox="0 0 24 24" hidden><path d="M12 20V5M5 12l7-7 7 7"/></svg>
-          <svg id="cal-check" viewBox="0 0 24 24" hidden><path d="M5 13l5 5 9-11"/></svg></span>
-      </div>
-      <p class="cal-msg" id="calmsg">Waiting for the phone</p>
-    </div>
-  </div>
-  <footer class="menu-foot"><span>Any grip works. The game learns yours.</span><ul class="keyhints-inline"><li><span class="keycap">C</span>Start over</li></ul></footer>
-</section>
-
-<!-- ============================================== MATCH RESULT ============================================== -->
-<section class="screen veil is-result" id="screen-match" data-screen="match" hidden>
-  <i class="result-flash" id="result-flash" aria-hidden="true"></i>
-  <b class="result-slam" id="result-slam" aria-hidden="true"></b>
-  <b class="result-slam" id="rank-slam" aria-hidden="true"></b>
-  <div class="result-card" id="result" data-fit>
-    <div class="medal is-gold" id="medal"><i class="medal-rays" aria-hidden="true"></i><div class="medal-disc"><svg class="medal-star" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l6.2 12.6 13.8 2-10 9.8 2.4 13.8L24 35.6 11.6 42.2 14 28.4 4 18.6l13.8-2Z"/></svg><svg class="medal-trophy" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M10 17h4v3h-4Z"/></svg></div></div>
-    <h2 id="result-title"></h2>
-    <p id="result-note"></p>
-    <div class="tally well">
-      <div class="tally-side is-winner" id="tally-me"><span class="chip chip-me chip-lg"></span><svg class="tally-crown" viewBox="0 0 32 24" aria-hidden="true"><path d="M3 20 5 6l7 7 4-10 4 10 7-7 2 14Z"/></svg><svg class="tally-clap" viewBox="0 -7 40 39" aria-hidden="true"><g class="clap-fx"><path d="M20-1.5v-4M14-.5l-2.5-3.5M26-.5l2.5-3.5"/></g><g class="clap-l"><path d="M5.5 31V16C5.5 8 7.5 3.5 11 3.5S16.5 8 16.5 14v1.5c1-2.6 3.6-3 4-1 .4 2-1.6 5.4-3.6 8L15.5 31Z"/><path class="clap-line" d="M9 5.5v7M12.5 4.5v7"/></g><g class="clap-r"><g transform="matrix(-1 0 0 1 40 0)"><path d="M5.5 31V16C5.5 8 7.5 3.5 11 3.5S16.5 8 16.5 14v1.5c1-2.6 3.6-3 4-1 .4 2-1.6 5.4-3.6 8L15.5 31Z"/><path class="clap-line" d="M9 5.5v7M12.5 4.5v7"/></g></g></svg><b id="tally-name-me">You</b></div>
-      <span class="tally-num" id="tally-sc-me">11</span><span class="tally-dash"></span><span class="tally-num is-them" id="tally-sc-them">0</span>
-      <div class="tally-side" id="tally-them"><span class="chip chip-them chip-lg"></span><svg class="tally-crown" viewBox="0 0 32 24" aria-hidden="true"><path d="M3 20 5 6l7 7 4-10 4 10 7-7 2 14Z"/></svg><svg class="tally-clap" viewBox="0 -7 40 39" aria-hidden="true"><g class="clap-fx"><path d="M20-1.5v-4M14-.5l-2.5-3.5M26-.5l2.5-3.5"/></g><g class="clap-l"><path d="M5.5 31V16C5.5 8 7.5 3.5 11 3.5S16.5 8 16.5 14v1.5c1-2.6 3.6-3 4-1 .4 2-1.6 5.4-3.6 8L15.5 31Z"/><path class="clap-line" d="M9 5.5v7M12.5 4.5v7"/></g><g class="clap-r"><g transform="matrix(-1 0 0 1 40 0)"><path d="M5.5 31V16C5.5 8 7.5 3.5 11 3.5S16.5 8 16.5 14v1.5c1-2.6 3.6-3 4-1 .4 2-1.6 5.4-3.6 8L15.5 31Z"/><path class="clap-line" d="M9 5.5v7M12.5 4.5v7"/></g></g></svg><b id="tally-name-them">Opponent</b></div>
-    </div>
-    <!-- the trophy moment (8.9, 8.10): the rank's emblem card (name + division tag), the total in tally digits over its word, the change and the Rank up / Division up pill -->
-    <div class="trophy" id="trophy" role="status" hidden><div class="trophy-row"><span class="trophy-em" id="trophy-em"></span><span class="trophy-count"><b class="trophy-n" id="trophy-n"></b><small class="trophy-word" id="trophy-word" data-cup="all">trophies</small></span><span class="trophy-pills"><span class="trophy-d" id="trophy-d" data-cup></span><b class="rank-kicker" id="rank-kicker" hidden></b></span></div><small class="trophy-note" id="trophy-note" data-cup hidden></small></div>
-    <ul class="result-stats" id="result-stats" aria-label="Match stats" hidden></ul>
-    <ol class="road" id="result-road" aria-label="Tournament matches" hidden></ol>
-    <!-- what this match did to the player's own stats (docs/ACCOUNTS.md 9.3): web/profile.js fills it from the 'profile' message. Never takes focus -->
-    <div class="result-save" id="result-save" role="status" hidden><p id="result-save-text"></p>
-      <p class="result-notice" id="result-notice" hidden>Your stats are saved on this device. Delete them any time on the <a class="foot-link" href="/privacy.html#your-data" target="_blank" rel="noopener" onpointerdown="event.stopPropagation()" onkeydown="if(event.key==='Enter')event.stopPropagation()">Privacy Policy</a> page.</p>
-      <button class="btn btn-sm is-tall g-btn" id="btn-save-signin" hidden><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Sign in to keep this win</button></div>
-    <div class="rematch" id="rematch">
-      <div class="rematch-btns tour-res" id="tour-res" hidden><button class="btn" id="btn-see-bracket">See bracket</button></div>
-      <div class="rematch-btns tour-res" id="champ-acts" hidden><button class="btn" id="btn-champ-back">Back to courts</button><button class="btn" id="btn-champ-bracket">See bracket</button></div>
-      <div class="rematch-btns" id="rematch-btns"><button class="btn" id="btn-rematch">Rematch</button><button class="btn" id="btn-leave">Leave</button></div>
-      <p id="rematch-note"></p>
-      <div class="rematch-count" id="rematch-count" hidden><div class="rematch-bar" id="rematch-bar"><i></i></div><b id="rematch-left"></b></div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================================== TOURNAMENT: VS (on tmove, for TOUR_VS_S; then the court and its 3-2-1) ============================================== -->
-<section class="screen veil is-result" id="screen-tour-vs" data-screen="tour-vs" hidden>
-  <div class="vs-card" id="vs-card" role="status" data-fit>
-    <p class="caps vs-round" id="vs-round"></p>
-    <div class="vs-row">
-      <div class="vs-side is-me"><span class="chip chip-me chip-lg"></span><b id="vs-me">You</b></div>
-      <b class="vs-mark" data-text="VS" aria-label="versus">VS</b>
-      <div class="vs-side is-them"><span class="chip chip-them chip-lg"></span><b id="vs-them"></b><small class="br-tag" id="vs-them-tag" hidden>Tour</small></div>
-    </div>
-    <p class="vs-target" id="vs-target" data-cup></p>
-  </div>
-</section>
-
-<!-- ============================================== NOTICES ============================================== -->
-<section class="screen veil" id="screen-server-down" data-screen="server-down" hidden>
-  <div class="panel notice" id="down" data-fit>
-    <div class="notice-icon well"><svg viewBox="0 0 68 68" aria-hidden="true"><g class="art-line" style="stroke-width:4.5"><rect x="9" y="12" width="50" height="18" rx="7"/><rect x="9" y="38" width="50" height="18" rx="7"/></g><circle cx="20" cy="21" r="3.5" fill="#ffb534"/><circle cx="20" cy="47" r="3.5" fill="#ffb534"/><path class="art-line" style="stroke-width:4.5" d="M34 21h16M34 47h16"/></svg></div>
-    <div>
-      <h2>Can’t reach the game</h2>
-      <p>No answer from <span class="addr" id="downurl"></span></p>
-      <p class="t-note" id="down-net" style="display:block;font-weight:500" hidden>Check your internet.</p>
-      <p class="t-note" id="down-lan" style="display:block;font-weight:500">Hosting? Run <span class="addr">node server/game.js</span> on this computer. Joining a friend’s computer? Check the address after the # in your link.</p>
-      <p class="t-note is-wait"><span class="light"></span>Trying again<span class="dots-wait"><i></i><i></i><i></i></span></p>
-    </div>
-  </div>
-</section>
-
-<section class="screen veil" id="screen-game-full" data-screen="game-full" hidden>
-  <div class="panel notice" id="full" data-fit>
-    <div class="notice-icon well"><svg viewBox="0 0 68 68" aria-hidden="true"><g class="art-line" style="stroke-width:4.5"><circle cx="23" cy="24" r="8"/><path d="M8 52c1-11 8-15 15-15s14 4 15 15"/><circle cx="47" cy="24" r="8" style="stroke:#34beed"/><path d="M44 37c9-1 15 4 16 15" style="stroke:#34beed"/></g></svg></div>
-    <div>
-      <h2>This court is full</h2>
-      <p>Two players are already in. Wait for one to leave.</p>
-      <p class="t-note" style="margin-top:1rem"><button class="btn btn-sm is-focus" id="btn-retry">Try again</button></p>
-    </div>
-  </div>
-</section>
-<!-- UI:END -->
-
-<script src="vendor/three.min.js"></script>
-<script>window.THREE || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"><\/script>')</script>
-<script type="module" src="main.js"></script>
-<script type="module" src="cursor.js"></script>
-<script type="module" src="release-notes.js"></script>
+  </aside>
+  <nav>
+    <button class="icon" id="audio" aria-label="Mute" title="Mute"><svg><use href="#volume"/></svg></button>
+    <button class="icon" id="full" aria-label="Fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button>
+  </nav>
+  <div id="toast" role="status" hidden></div>
+</body>
 </html>

@@ -57,6 +57,7 @@ export class Fight {
     this.phase = null
     this.mirroring = null
     this.spar = null
+    this.solo = null
     this.remoteRig = null
     this.players = null
     $('arena').hidden = true
@@ -96,8 +97,10 @@ export class Fight {
     this.raf = requestAnimationFrame(this.frame)
   }
 
-  start({ you, duration }, tips) {
+  start({ you, duration }, tips, solo = null) {
     this.stop()
+    this.solo = solo
+    $('opponentName').textContent = solo ? 'BOT' : 'RIVAL'
     this.you = you
     this.phase = 'countdown'
     this.combo = 0
@@ -120,6 +123,7 @@ export class Fight {
   pose(pose) {
     this.localPose = pose
     this.spar?.move(pose)
+    this.solo?.pose(pose)
     this.applyPose()
   }
 
@@ -143,6 +147,7 @@ export class Fight {
     const density = this.budget.density
     this.budget.sample(now)
     if (density !== this.budget.density) this.setLite(this.budget.lite)
+    this.solo?.frame()
     if (this.spar) {
       const players=this.spar.frame(this.localPose)
       if(players) {
@@ -282,7 +287,7 @@ export class Fight {
     $('reason').textContent = cause[reason]
     const me = players[this.you], other = players[1 - this.you]
     if (!draw && reason !== 'left') this.wins[won ? 0 : 1]++
-    const fields = ['YOU', '', 'RIVAL', me.hp, 'Health', other.hp, me.hits, 'Hits', other.hits,
+    const fields = ['YOU', '', $('opponentName').textContent, me.hp, 'Health', other.hp, me.hits, 'Hits', other.hits,
       me.blocks, 'Blocks', other.blocks, me.dodges, 'Dodges', other.dodges,
       me.counters, 'Counters', other.counters, this.wins[0], 'Wins', this.wins[1]]
     $('stats').replaceChildren(...fields.map(value => {

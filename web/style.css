@@ -202,9 +202,20 @@ h2{font-size:clamp(40px,9.1dvh,123px);transform:skew(-8deg);margin:.1em 0 .27em}
   .training #power{bottom:21dvh}
 }
 @media(max-width:640px){
-  .training .action{font-size:11px;padding:0 .65em}
+  .training #actions{gap:4px}
+  .training .action{font-size:clamp(10px,2.85vw,13px);padding:0 .6em}
+  .training nav{top:auto;bottom:17dvh}
   .training .action svg{display:none}
-  .training #change{position:fixed;top:calc(3.3dvh + 36px);left:2vw}
   .training #guide{font-size:11px}
   .training #preview{width:26vw;bottom:17dvh}
+}
+
+#bot{color:#d7f5ff;background:#122642e6;border-color:#679dd7a8}
+#bot svg{color:#71d9ff}
+#bot:hover{background:#164479}
+#friends{text-decoration:none}
+.training #change{position:absolute;top:calc(100% + 2px);left:0}
+.training #manual:not([hidden]) ~ #change{top:calc(100% + 55px)}
+@media(max-width:1050px){
+  .training #sparring{display:none}
 }

@@ -1,3 +1,4 @@
+import { Solo } from './game/solo.js'
 import { duration } from './game/physics.js'
 import { Controls } from './controls.js'
 import { Fight } from './fight.js'
@@ -17,7 +18,9 @@ try {
   throw error
 }
 const match = () => fight.phase === 'fight' || fight.phase === 'countdown'
-let code = new URL(location.href).searchParams.get('ring')
+const query = new URL(location.href).searchParams
+let code = query.get('ring')
+let soloMode = query.get('bot') === '1' && !code
 let room, socket, retry, lastPong, disconnects = 0, lastPose = -Infinity
 let copiedUntil = 0, toastTimer, blocked = '', leaving = false, rivalLeft = false
 const lastKeys = {l:-Infinity, r:-Infinity}
@@ -48,8 +51,13 @@ function statusChange() {
     controls.choose('keys')
     return
   }
+  if (soloMode && !fight.phase && controls.status === 'ready') {
+    startSolo()
+    return
+  }
   if (match()) {
-    if (controls.status !== 'ready') send({ type: 'pose', x: 0, y: 0, guard: 0, lx: .25, ly: .45, rx: .75, ry: .45 })
+    if (fight.solo) fight.solo.pause(document.hidden || controls.status !== 'ready')
+    else if (controls.status !== 'ready') send({ type: 'pose', x: 0, y: 0, guard: 0, lx: .25, ly: .45, rx: .75, ry: .45 })
     $('tips').textContent = controls.status !== 'ready' ? controls.message
       : fight.phase === 'fight' ? '' : controls.instructions
   } else if (!fight.phase) {
@@ -64,23 +72,25 @@ function updateLobby() {
   const waiting = room?.ready[room.you]
   const selected = controls.status === 'ready'
   const activeCamera = controls.mode === 'cam' && controls.status !== 'error'
-  const training=!!(selected && room && !paired && !blocked)
+  const training=!!(!soloMode && selected && room && !paired && !blocked)
   if (!fight.phase) fight.mirror(!training && activeCamera && controls.status !== 'loading',training)
   const copy = copiedUntil > performance.now()
-  $('connection').textContent = blocked || (!room ? (disconnects ? 'Reconnecting…' : 'Connecting…')
+  $('connection').textContent = soloMode ? 'Fight bot · 60 seconds' : blocked || (!room ? (disconnects ? 'Reconnecting…' : 'Connecting…')
     : paired ? (room.ready[guest] ? 'Friend ready!' : 'Friend connected') : 'Waiting for a friend')
-  $('status').className = blocked ? 'error' : paired ? 'online' : ''
-  $('invite').hidden = !!(paired || blocked)
+  $('status').className = blocked ? 'error' : paired || soloMode ? 'online' : ''
+  $('bot').hidden = !!(soloMode || code && !room || paired || blocked || (activeCamera && !selected))
+  $('friends').hidden = !soloMode
+  $('invite').hidden = !!(soloMode || paired || blocked)
   $('invite').disabled = !room
   $('invite').querySelector('span').textContent = copy ? 'Link copied!' : 'Copy invite link'
   $('invite').querySelector('use').setAttribute('href', copy ? '#tick' : '#link')
   $('invite').classList.toggle('primary', !selected)
-  if (paired || blocked) $('manual').hidden = true
+  if (soloMode || paired || blocked) $('manual').hidden = true
   $('camera').hidden = !!blocked || activeCamera || selected
-  $('camera').classList.toggle('primary', !!paired)
+  $('camera').classList.toggle('primary', soloMode || !!paired)
   $('camera').querySelector('span').textContent = controls.status === 'error' ? 'Retry camera' : 'Enable camera'
   $('keyboard').hidden = !!blocked || selected
-  $('ready').hidden = !!blocked || !selected
+  $('ready').hidden = soloMode || !!blocked || !selected
   $('ready').disabled = !room
   $('ready').querySelector('span').textContent = waiting ? 'Ready · Undo' : "I'm ready"
   $('ready').classList.toggle('primary', !waiting)
@@ -113,6 +123,35 @@ $('invite').onclick = async () => {
     } else notify('Copy the selected link to invite your friend.')
   }
 }
+// A bot round has its own clock and never publishes the player's pose.
+// Detach the room before starting so a late packet cannot interrupt it.
+$('bot').onclick = () => {
+  soloMode = true
+  clearTimeout(retry)
+  if (socket) {
+    socket.onmessage = socket.onopen = socket.onclose = null
+    socket.close()
+    socket = null
+  }
+  room = null
+  if (code) $('friends').href = '/?ring=' + code
+  history.replaceState(null, '', '/?bot=1')
+  if (controls.status === 'ready') startSolo()
+  else updateLobby()
+}
+
+function startSolo() {
+  const solo = new Solo(receive)
+  startRound({ you: 0, duration: solo.duration }, solo)
+  fight.pose(controls.pose)
+  solo.frame()
+  solo.pause(document.hidden || controls.status !== 'ready')
+}
+
+document.addEventListener('visibilitychange', () => {
+  fight.solo?.pause(document.hidden || controls.status !== 'ready')
+})
+
 $('camera').onclick = () => controls.choose('cam')
 $('keyboard').onclick = () => controls.choose('keys')
 $('change').onclick = () => controls.choose(null)
@@ -147,14 +186,14 @@ function checkGuard(guard) {
 function onMove(pose) {
   if (!fight.phase) checkGuard(controls.mode === 'cam' ? pose.guard : 0)
   fight.pose(pose)
-  if (controls.mode === 'keys' || pose.rig) publishPose()
+  if (!soloMode && (controls.mode === 'keys' || pose.rig)) publishPose()
 }
 
 function publishPose() {
   freshRig = false
-  if (!match() || document.hidden || socket.bufferedAmount > 4096 || controls.status !== 'ready') return
+  if (!match() || document.hidden || controls.status !== 'ready') return
+  if (socket?.readyState !== WebSocket.OPEN || socket.bufferedAmount > 4096) return
   lastPose = performance.now()
-  if (socket.readyState !== WebSocket.OPEN) return
   if (controls.pose.rig) {
     socket.send(packPose(controls.pose))
     freshRig = true
@@ -162,7 +201,7 @@ function publishPose() {
 }
 // Camera samples publish at capture time. Only the keyboard needs a keepalive.
 setInterval(() => {
-  if (controls.mode === 'keys' && performance.now() - lastPose > 175) publishPose()
+  if (!soloMode && controls.mode === 'keys' && performance.now() - lastPose > 175) publishPose()
 }, 200)
 
 function punch(hand, power = .5, kind = 'straight') {
@@ -198,9 +237,12 @@ function punch(hand, power = .5, kind = 'straight') {
     if (fight.players[fight.you].stamina < (hand==='l'?13:20)) return
     lastKeys[hand]=now
     canStrike=now+217
-    fight.ring.punch(true,hand,duration(hand,kind),power,kind)
-    sound.play('swing',hand==='l'?-.6:.6,power,kind)
+    if (!fight.solo) {
+      fight.ring.punch(true,hand,duration(hand,kind),power,kind)
+      sound.play('swing',hand==='l'?-.6:.6,power,kind)
+    }
   }
+  if (fight.solo) return fight.solo.punch(hand, power, kind)
   const camera=controls.mode==='cam'
   if (camera && !freshRig) return
   send({ type: 'punch', hand, kind, camera, power: Math.round(power * 100) / 100 })
@@ -223,6 +265,21 @@ function left() {
   $('again').textContent = 'Back to room'
 }
 
+function startRound(msg, solo = null) {
+  controls.camera.resting = false
+  $('lobby').hidden = $('toast').hidden = true
+  document.activeElement?.blur()
+  rivalLeft = false
+  guardLatched = true
+  guardSince = 0
+  $('ready').style.removeProperty('--held')
+  clearTimeout(queuedTimer)
+  queued = null
+  canStrike = 0
+  lastKeys.l = lastKeys.r = -Infinity
+  fight.start(msg, controls.instructions, solo)
+}
+
 function receive(msg) {
   switch (msg.type) {
     case 'waiting': {
@@ -236,17 +293,7 @@ function receive(msg) {
       break
     }
     case 'start':
-      controls.camera.resting = false
-      $('lobby').hidden = $('toast').hidden = true
-      document.activeElement?.blur()
-      rivalLeft = false
-      guardLatched = true
-      guardSince = 0
-      $('ready').style.removeProperty('--held')
-      clearTimeout(queuedTimer)
-      queued = null
-      canStrike = 0
-      fight.start(msg, controls.instructions)
+      startRound(msg)
       publishPose()
       break
     case 'state':
@@ -254,7 +301,7 @@ function receive(msg) {
       if (controls.status !== 'ready' && match() && $('tips').textContent !== controls.message) $('tips').textContent = controls.message
       break
     case 'punch':
-      fight.punch(msg, msg.by === fight.you && controls.mode === 'keys')
+      fight.punch(msg, !fight.solo && msg.by === fight.you && controls.mode === 'keys')
       break
     case 'impact': fight.impact(msg); break
     case 'end':
@@ -302,7 +349,7 @@ function connect() {
 }
 
 setInterval(() => {
-  if (socket.readyState !== WebSocket.OPEN) return
+  if (socket?.readyState !== WebSocket.OPEN) return
   const t = performance.now()
   if (t - lastPong > 18000) socket.close()
   else send({ type: 'ping', t })
@@ -310,12 +357,13 @@ setInterval(() => {
 window.addEventListener('pagehide', () => {
   leaving = true
   clearTimeout(retry)
-  socket.close()
+  socket?.close()
   controls.camera.stop()
 })
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload() })
 
 $('again').onclick = () => {
+  if (soloMode) return startSolo()
   if (rivalLeft) send({ type: 'ready', ready: false })
   else send({ type: 'rematch' })
 }
@@ -327,7 +375,7 @@ $('exit').onclick = $('leave').onclick = () => {
     setTimeout(() => { $('leave').textContent = 'Leave ring' }, 2300)
     return
   }
-  location.replace('/')
+  location.replace(soloMode ? $('friends').href : '/')
 }
 
 let muted = false
@@ -357,4 +405,5 @@ document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement) icon('full', 'shrink', 'Exit fullscreen')
   else icon('full', 'expand', 'Fullscreen')
 })
-connect()
+updateLobby()
+if (!soloMode) connect()

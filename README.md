@@ -4,6 +4,10 @@
 
 ## Play
 
+[**Fight the bot**](https://sunline.club/?bot=1) with your camera or keyboard. The countdown starts as soon as your controls are ready. The bot throws combinations, slips and counters, and aims low against sustained cover. Win by knockout or finish the 60-second round with more health. Press **Rematch** for another round.
+
+Solo matches run in the browser and pause when you switch tabs or lose tracking. Choosing **Fight bot** during warm-up leaves the friend room. **Leave ring** takes you back to your invite.
+
 Use a browser with WebGL 2. Enable graphics acceleration for the best frame rate. Allow the camera, step back until the preview shows your face, shoulders and both hands, then hold still to calibrate. Leave room to move. While you wait for your friend, try punching the sparring partner. It moves, guards and punches back. Copy the invite link at any time. When your friend connects, the partner steps out and you can check your camera movements in the mirror. Hold both fists near your cheeks until the gloves glow cyan and the ready bar fills, or click **I'm ready**. The round starts when both players are ready.
 
 | Move | Camera | Keyboard |
